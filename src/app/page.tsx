@@ -12,7 +12,6 @@ import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { SpaceBackground } from "@/components/shared/space-background";
 import { createClient } from "@/lib/supabase/server";
 import { LanguageSelector } from "@/components/shared/language-selector";
-import { PricingSection } from "@/components/landing/pricing-section";
 import { FooterSocials } from "@/components/landing/footer-socials";
 import { getTranslations } from "next-intl/server";
 
@@ -119,7 +118,6 @@ export default async function HomePage() {
           <nav className="hidden md:flex items-center gap-6 text-sm">
             <Link href="#features" className="text-muted-foreground hover:text-foreground transition-colors font-display font-medium">{tLanding("nav.features")}</Link>
             <Link href="#how-it-works" className="text-muted-foreground hover:text-foreground transition-colors font-display font-medium">{tLanding("nav.how_it_works")}</Link>
-            <Link href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors font-display font-medium">{tLanding("nav.pricing")}</Link>
             <Link href="#faq" className="text-muted-foreground hover:text-foreground transition-colors font-display font-medium">{tLanding("nav.faq")}</Link>
           </nav>
           <div className="flex items-center gap-2">
@@ -236,17 +234,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Pricing */}
-      <section id="pricing" className="py-24">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-semibold font-display tracking-tight mb-4">{tLanding("pricing.title")}</h2>
-            <p className="text-muted-foreground text-lg">{tLanding("pricing.subtitle")}</p>
-          </div>
-          <PricingSection user={user} />
-        </div>
-      </section>
-
       {/* FAQ */}
       <section id="faq" className="border-t bg-muted/30 py-24">
         <div className="container mx-auto px-4 max-w-3xl">
@@ -276,7 +263,6 @@ export default async function HomePage() {
               <div className="flex gap-4">
                 <Link href="/login" className="hover:text-foreground transition-colors">{tLanding("nav.sign_in")}</Link>
                 <Link href="/signup" className="hover:text-foreground transition-colors">{tLanding("nav.get_started")}</Link>
-                <Link href="#pricing" className="hover:text-foreground transition-colors">{tLanding("nav.pricing")}</Link>
               </div>
               <span className="hidden sm:inline text-border">|</span>
               <div className="flex gap-4">

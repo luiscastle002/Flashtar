@@ -1,10 +1,8 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { BookOpen, ArrowRight } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentUser, getProfile, canCreateStudyDeck } from "@/lib/queries/user";
+import { Card, CardContent } from "@/components/ui/card";
+import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { getStudyDecks, getDeckDueCounts } from "@/actions/study-decks";
 import { StudyDeckCard } from "@/components/study/study-deck-card";
 import { CreateStudyDeckButton } from "@/components/study/create-study-deck-button";
@@ -22,10 +20,9 @@ export default async function StudyPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [profile, decks, gate, t] = await Promise.all([
+  const [profile, decks, t] = await Promise.all([
     getProfile(),
     getStudyDecks(),
-    canCreateStudyDeck(),
     getTranslations("study"),
   ]);
 
@@ -59,14 +56,13 @@ export default async function StudyPage() {
             </p>
           </div>
           <CreateStudyDeckButton
-            gate={gate}
             className="shrink-0"
           />
         </div>
 
         {/* Decks grid */}
         {decksWithDue.length === 0 ? (
-          <EmptyState gate={gate} t={t} />
+          <EmptyState t={t} />
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {decksWithDue.map((deck) => (
@@ -74,35 +70,14 @@ export default async function StudyPage() {
             ))}
           </div>
         )}
-
-        {/* Upgrade banner for free users at limit */}
-        {!gate.allowed && gate.plan === "free" && (
-          <Card className="border-primary/30 bg-primary/5">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">{t("unlock_unlimited")}</CardTitle>
-              <CardDescription>
-                {t("limit_warning", { current: gate.currentCount, limit: Number(gate.limit) })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button size="sm" asChild>
-                <Link href="/plan">
-                  {t("upgrade_pro")} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        )}
       </div>
     </DashboardShell>
   );
 }
 
 function EmptyState({
-  gate,
   t,
 }: {
-  gate: Awaited<ReturnType<typeof canCreateStudyDeck>>;
   t: (key: string) => string;
 }) {
   return (
@@ -115,7 +90,7 @@ function EmptyState({
         <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
           {t("no_decks_desc")}
         </p>
-        <CreateStudyDeckButton gate={gate} />
+        <CreateStudyDeckButton />
       </CardContent>
     </Card>
   );

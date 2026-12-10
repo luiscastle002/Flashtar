@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import type { DashboardStats, Plan, SubscriptionStatus, Subscription } from "@/types";
-import { PLAN_LIMITS } from "@/types";
+import type { DashboardStats } from "@/types";
 
 export async function getCurrentUser() {
   const supabase = await createClient();
@@ -43,66 +42,22 @@ export async function getProfile() {
   return profile;
 }
 
-export async function getSubscription(userId: string) {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("subscriptions")
-    .select("*")
-    .eq("user_id", userId)
-    .single();
-  return data;
-}
-
-export async function getBillingCycleBoundaries(userId: string, subscription?: Subscription | null) {
-  const sub = subscription || await getSubscription(userId);
-  const plan = sub?.plan ?? "free";
-
-  if (plan === "free" || !sub?.current_period_start || !sub?.current_period_end) {
-    const now = new Date();
-    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-    return { periodStart, periodEnd };
-  }
-
-  return {
-    periodStart: new Date(sub.current_period_start).toISOString(),
-    periodEnd: new Date(sub.current_period_end).toISOString(),
-  };
-}
-
 export async function getDashboardStats(): Promise<DashboardStats | null> {
   const supabase = await createClient();
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const subscription = await getSubscription(user.id);
-  const { periodStart, periodEnd } = await getBillingCycleBoundaries(user.id, subscription);
-
-  const [decksResult, flashcardsResult, generationsResult] = await Promise.all([
+  const [decksResult, flashcardsResult] = await Promise.all([
     supabase.from("decks").select("id", { count: "exact", head: true }).eq("user_id", user.id),
     supabase
       .from("flashcards")
       .select("id, decks!inner(user_id)", { count: "exact", head: true })
       .eq("decks.user_id", user.id),
-    supabase
-      .from("ai_generations")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("status", "completed")
-      .gte("created_at", periodStart)
-      .lte("created_at", periodEnd),
   ]);
-
-  const plan = (subscription?.plan ?? "free") as Plan;
-  const limits = PLAN_LIMITS[plan];
 
   return {
     totalDecks: decksResult.count ?? 0,
     totalFlashcards: flashcardsResult.count ?? 0,
-    monthlyGenerations: generationsResult.count ?? 0,
-    generationLimit: limits.monthlyGenerations,
-    plan,
-    subscriptionStatus: (subscription?.status ?? "inactive") as SubscriptionStatus,
   };
 }
 
@@ -137,54 +92,6 @@ export async function getRecentDecks(limit = 5) {
   }));
 }
 
-export async function canGenerateDeck(cardCount: number): Promise<{
-  allowed: boolean;
-  reason?: string;
-  plan: Plan;
-}> {
-  const user = await getCurrentUser();
-  if (!user) return { allowed: false, reason: "Not authenticated", plan: "free" };
-
-  const subscription = await getSubscription(user.id);
-  const plan = (subscription?.plan ?? "free") as Plan;
-  const limits = PLAN_LIMITS[plan];
-
-  const checkCount = cardCount === 0 ? 30 : cardCount;
-  if (checkCount > limits.maxCardsPerDeck) {
-    return {
-      allowed: false,
-      reason: `Your ${plan} plan allows up to ${limits.maxCardsPerDeck} cards per deck.`,
-      plan,
-    };
-  }
-
-  if (plan === "free") {
-    const { periodStart, periodEnd } = await getBillingCycleBoundaries(user.id, subscription);
-    const supabase = await createClient();
-    const { count } = await supabase
-      .from("ai_generations")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("status", "completed")
-      .gte("created_at", periodStart)
-      .lte("created_at", periodEnd);
-
-    if ((count ?? 0) >= limits.monthlyGenerations) {
-      return {
-        allowed: false,
-        reason: "You've reached your monthly AI generation limit. Upgrade to Pro for unlimited generations.",
-        plan,
-      };
-    }
-  }
-
-  return { allowed: true, plan };
-}
-
-// ---------------------------------------------------------------------------
-// Study Mode v2 — Billing Gate Helpers
-// ---------------------------------------------------------------------------
-
 export async function getStudyDeckCount(userId: string): Promise<number> {
   const supabase = await createClient();
   const { count } = await supabase
@@ -194,43 +101,6 @@ export async function getStudyDeckCount(userId: string): Promise<number> {
     .eq("is_archived", false)
     .is("shared_deck_id", null);
   return count ?? 0;
-}
-
-/**
- * Returns whether a user can create another study deck based on their plan.
- */
-export async function canCreateStudyDeck(): Promise<{
-  allowed: boolean;
-  reason?: string;
-  plan: Plan;
-  currentCount: number;
-  limit: number | typeof Infinity;
-}> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return { allowed: false, reason: "Not authenticated", plan: "free", currentCount: 0, limit: 3 };
-  }
-
-  const subscription = await getSubscription(user.id);
-  const plan = (subscription?.plan ?? "free") as Plan;
-  const limit = PLAN_LIMITS[plan].studyDecks;
-
-  if (limit === Infinity) {
-    return { allowed: true, plan, currentCount: 0, limit };
-  }
-
-  const currentCount = await getStudyDeckCount(user.id);
-  if (currentCount >= limit) {
-    return {
-      allowed: false,
-      reason: `Free plan includes up to ${limit} study decks. Upgrade to Pro for unlimited decks.`,
-      plan,
-      currentCount,
-      limit,
-    };
-  }
-
-  return { allowed: true, plan, currentCount, limit };
 }
 
 /**
@@ -246,61 +116,6 @@ export async function getUserMediaUsageMb(userId: string): Promise<number> {
   if (!data?.length) return 0;
   const totalBytes = data.reduce((sum, row) => sum + (row.size_bytes ?? 0), 0);
   return totalBytes / (1024 * 1024);
-}
-
-/**
- * Returns whether a user can upload a media file of the given size.
- * Always returns false for free users (no media uploads allowed).
- */
-export async function canUploadMedia(fileSizeMb: number): Promise<{
-  allowed: boolean;
-  reason?: string;
-  plan: Plan;
-  usedMb: number;
-  limitMb: number;
-}> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return { allowed: false, reason: "Not authenticated", plan: "free", usedMb: 0, limitMb: 0 };
-  }
-
-  const subscription = await getSubscription(user.id);
-  const plan = (subscription?.plan ?? "free") as Plan;
-  const limitMb = PLAN_LIMITS[plan].mediaStorageMb;
-
-  if (limitMb === 0) {
-    return {
-      allowed: false,
-      reason: "Media uploads are a Pro feature. Upgrade to upload images and audio files.",
-      plan,
-      usedMb: 0,
-      limitMb: 0,
-    };
-  }
-
-  const usedMb = await getUserMediaUsageMb(user.id);
-  if (usedMb + fileSizeMb > limitMb) {
-    return {
-      allowed: false,
-      reason: `Storage limit reached (${limitMb} MB). You have ${(limitMb - usedMb).toFixed(1)} MB remaining.`,
-      plan,
-      usedMb,
-      limitMb,
-    };
-  }
-
-  return { allowed: true, plan, usedMb, limitMb };
-}
-
-/**
- * Returns whether a user has access to full statistics (Pro feature).
- */
-export async function canAccessFullStats(): Promise<boolean> {
-  const user = await getCurrentUser();
-  if (!user) return false;
-  const subscription = await getSubscription(user.id);
-  const plan = (subscription?.plan ?? "free") as Plan;
-  return PLAN_LIMITS[plan].fullStats;
 }
 
 /**
@@ -322,10 +137,8 @@ export async function getGoogleDriveConnection(userId: string) {
  */
 export async function getOrCreateAudioUsage(userId: string) {
   const supabase = await createClient();
-  const sub = await getSubscription(userId);
-  const plan = sub?.plan ?? "free";
-  const limit = plan === "pro" ? 3000000 : 100000;
-  
+  const limit = 10000000;
+
   const { data: usage } = await supabase
     .from("audio_usage")
     .select("*")
@@ -334,42 +147,33 @@ export async function getOrCreateAudioUsage(userId: string) {
 
   const now = new Date();
 
-  // Determine target period boundaries based on subscription or calendar month
   let targetStart: string;
   let targetEnd: string;
 
-  if (plan === "pro" && sub?.current_period_start && sub?.current_period_end) {
-    targetStart = new Date(sub.current_period_start).toISOString();
-    targetEnd = new Date(sub.current_period_end).toISOString();
-  } else {
-    // If usage exists, we can keep the existing cycle or advance it by 1 month if past due
-    if (usage) {
-      const periodEnd = new Date(usage.period_end);
-      if (now >= periodEnd) {
-        const newPeriodStart = periodEnd;
-        const newPeriodEnd = new Date(periodEnd);
-        newPeriodEnd.setMonth(newPeriodEnd.getMonth() + 1);
-        targetStart = newPeriodStart.toISOString();
-        targetEnd = newPeriodEnd.toISOString();
-      } else {
-        targetStart = new Date(usage.period_start).toISOString();
-        targetEnd = new Date(usage.period_end).toISOString();
-      }
+  if (usage) {
+    const periodEnd = new Date(usage.period_end);
+    if (now >= periodEnd) {
+      const newPeriodStart = periodEnd;
+      const newPeriodEnd = new Date(periodEnd);
+      newPeriodEnd.setMonth(newPeriodEnd.getMonth() + 1);
+      targetStart = newPeriodStart.toISOString();
+      targetEnd = newPeriodEnd.toISOString();
     } else {
-      const periodEnd = new Date();
-      periodEnd.setMonth(periodEnd.getMonth() + 1);
-      targetStart = now.toISOString();
-      targetEnd = periodEnd.toISOString();
+      targetStart = new Date(usage.period_start).toISOString();
+      targetEnd = new Date(usage.period_end).toISOString();
     }
+  } else {
+    const periodEnd = new Date();
+    periodEnd.setMonth(periodEnd.getMonth() + 1);
+    targetStart = now.toISOString();
+    targetEnd = periodEnd.toISOString();
   }
 
   if (usage) {
-    // Perform JIT reset if the target end period doesn't match the current usage end period
-    // OR if target ends is in the past (e.g. for free users where we advanced the period)
     const currentEndStr = new Date(usage.period_end).toISOString();
     const targetEndStr = new Date(targetEnd).toISOString();
 
-    if (currentEndStr !== targetEndStr || (plan === "free" && now >= new Date(usage.period_end))) {
+    if (currentEndStr !== targetEndStr || now >= new Date(usage.period_end)) {
       const { data: resetUsage } = await supabase
         .from("audio_usage")
         .update({
@@ -382,7 +186,7 @@ export async function getOrCreateAudioUsage(userId: string) {
         .eq("user_id", userId)
         .select()
         .single();
-        
+
       if (resetUsage) {
         await supabase.from("audio_usage_history").insert({
           user_id: userId,
@@ -393,8 +197,7 @@ export async function getOrCreateAudioUsage(userId: string) {
         return resetUsage;
       }
     }
-    
-    // If the plan changed but the period is same, we might need to update the limit
+
     if (usage.monthly_limit !== limit) {
       const { data: updatedLimitUsage } = await supabase
         .from("audio_usage")

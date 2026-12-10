@@ -18,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createStudyDeck, updateStudyDeck } from "@/actions/study-decks";
 import { toast } from "sonner";
-import type { canCreateStudyDeck } from "@/lib/queries/user";
 import { cn } from "@/lib/utils";
 import { compressToIcon } from "@/lib/utils/image";
 import { createClient } from "@/lib/supabase/client";
@@ -38,11 +37,10 @@ const COLOR_PRESETS = [
 ];
 
 interface CreateStudyDeckButtonProps {
-  gate: Awaited<ReturnType<typeof canCreateStudyDeck>>;
   className?: string;
 }
 
-export function CreateStudyDeckButton({ gate, className }: CreateStudyDeckButtonProps) {
+export function CreateStudyDeckButton({ className }: CreateStudyDeckButtonProps) {
   const t = useTranslations("study.create");
   const tSettings = useTranslations("study.settings");
   const tCommon = useTranslations("common");
@@ -164,15 +162,6 @@ export function CreateStudyDeckButton({ gate, className }: CreateStudyDeckButton
       handleRemoveImage();
       router.refresh();
     });
-  }
-
-  if (!gate.allowed) {
-    return (
-      <Button variant="outline" disabled className={className}>
-        <Plus className="h-4 w-4 mr-1.5" />
-        {t("button")}
-      </Button>
-    );
   }
 
   return (

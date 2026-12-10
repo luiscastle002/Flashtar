@@ -1,11 +1,10 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { getDashboardStats, getRecentDecks, getProfile } from "@/lib/queries/user";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
-import { Layers, Sparkles, CreditCard, ArrowRight } from "lucide-react";
+import { Layers, Sparkles, ArrowRight } from "lucide-react";
 import { getTranslations, getLocale } from "next-intl/server";
 
 export default async function DashboardPage() {
@@ -17,11 +16,6 @@ export default async function DashboardPage() {
     getLocale(),
   ]);
 
-  const usagePercent =
-    stats && stats.generationLimit !== Infinity
-      ? Math.min(100, (stats.monthlyGenerations / stats.generationLimit) * 100)
-      : 0;
-
   return (
     <DashboardShell currentPath="/dashboard" profile={profile}>
       <div className="space-y-8">
@@ -30,7 +24,7 @@ export default async function DashboardPage() {
           <p className="text-muted-foreground">{t("welcome")}</p>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid sm:grid-cols-2 gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-2 font-display uppercase tracking-wider text-[10px] font-semibold">
@@ -46,39 +40,6 @@ export default async function DashboardPage() {
               </CardDescription>
               <CardTitle className="text-3xl font-display font-extrabold">{stats?.totalFlashcards ?? 0}</CardTitle>
             </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription className="font-display uppercase tracking-wider text-[10px] font-semibold">{t("ai_usage")}</CardDescription>
-              <CardTitle className="text-3xl font-display font-extrabold">
-                {stats?.monthlyGenerations ?? 0}
-                {stats?.generationLimit !== Infinity && (
-                  <span className="text-lg text-muted-foreground font-display font-normal">
-                    /{stats?.generationLimit}
-                  </span>
-                )}
-              </CardTitle>
-            </CardHeader>
-            {stats?.generationLimit !== Infinity && (
-              <CardContent>
-                <Progress value={usagePercent} className="h-2" />
-              </CardContent>
-            )}
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center gap-2 font-display uppercase tracking-wider text-[10px] font-semibold">
-                <CreditCard className="h-4 w-4 text-primary" /> {t("plan")}
-              </CardDescription>
-              <CardTitle className="text-3xl capitalize font-display font-extrabold">{stats?.plan ?? "free"}</CardTitle>
-            </CardHeader>
-            {stats?.plan === "free" && (
-              <CardContent>
-                <Button size="sm" asChild>
-                  <Link href="/plan">{t("upgrade_pro")}</Link>
-                </Button>
-              </CardContent>
-            )}
           </Card>
         </div>
 

@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser, getSubscription } from "@/lib/queries/user";
+import { getCurrentUser } from "@/lib/queries/user";
 import type { StudyCard, CardAudio, CardStudyState } from "@/types";
-import type { Plan } from "@/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanOrphanedCardAudios } from "./audio";
 
@@ -296,9 +295,6 @@ export async function importFromApkg(
   if (!user) return { error: "errors.auth.not_authenticated" };
   if (!cards.length) return { error: "errors.imports.no_rows" };
 
-  const subscription = await getSubscription(user.id);
-  const plan = (subscription?.plan ?? "free") as Plan;
-
   const supabase = await createClient();
 
   // Verify deck belongs to user
@@ -341,14 +337,9 @@ export async function importFromApkg(
   }
 
   // Validate rows — only keep cards with non-empty front text
-  let validCards = cards.filter(
+  const validCards = cards.filter(
     (c) => c.front?.trim()
   );
-
-  // Enforce server-side limit for Free tier users (up to 1,000 cards)
-  if (plan === "free" && validCards.length > 1000) {
-    validCards = validCards.slice(0, 1000);
-  }
 
   const skippedCount = cards.length - validCards.length;
 
@@ -566,15 +557,7 @@ export async function getStudyCards(
 
   const supabase = await createClient();
 
-  // 1. Fetch user subscription details to check for Pro plan
-  const { data: sub } = await supabase
-    .from("subscriptions")
-    .select("plan")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const plan = sub?.plan ?? "free";
-
-  // 2. Fetch the deck's metadata to check if it's a Course deck
+  // Fetch the deck's metadata to check if it's a Course deck
   const { data: deck } = await supabase
     .from("study_decks")
     .select("card_count, shared_deck_id")
@@ -692,7 +675,7 @@ export async function getStudyCards(
   // ---------------------------------------------------------------------------
   // PERSONAL DECK PATH (Original Keyset / Offset Pagination)
   // ---------------------------------------------------------------------------
-  const useKeyset = plan === "pro" && totalCards >= 5000;
+  const useKeyset = totalCards >= 5000;
   const sort = options.sort ?? "created_desc";
   const suspended = options.suspended ?? "all";
   const search = options.search;

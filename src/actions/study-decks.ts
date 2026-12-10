@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser, canCreateStudyDeck } from "@/lib/queries/user";
+import { getCurrentUser } from "@/lib/queries/user";
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -43,12 +43,6 @@ const settingsSchema = z.object({
 export async function createStudyDeck(input: z.input<typeof studyDeckSchema>) {
   const user = await getCurrentUser();
   if (!user) return { error: "errors.auth.not_authenticated" };
-
-  // Billing gate: check deck limit
-  const gate = await canCreateStudyDeck();
-  if (!gate.allowed) {
-    return { error: gate.reason ?? "errors.study_decks.limit_reached" };
-  }
 
   const parsed = studyDeckSchema.safeParse(input);
   if (!parsed.success) {

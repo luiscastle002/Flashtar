@@ -3,7 +3,6 @@ import { SettingsClient } from "@/components/settings/settings-client";
 import { 
   getCurrentUser, 
   getProfile, 
-  getSubscription,
   getGoogleDriveConnection,
   getOrCreateAudioUsage,
   getAudioUsageHistory,
@@ -15,9 +14,8 @@ export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [profile, subscription, googleConnection, audioUsage, audioHistory, hasQuotaExceeded] = await Promise.all([
+  const [profile, googleConnection, audioUsage, audioHistory, hasQuotaExceeded] = await Promise.all([
     getProfile(),
-    getSubscription(user.id),
     getGoogleDriveConnection(user.id),
     getOrCreateAudioUsage(user.id),
     getAudioUsageHistory(user.id),
@@ -28,7 +26,6 @@ export default async function SettingsPage() {
     <DashboardShell currentPath="/settings" profile={profile}>
       <SettingsClient 
         profile={profile} 
-        subscription={subscription} 
         googleConnection={googleConnection ?? null}
         audioUsage={audioUsage ?? null}
         audioHistory={audioHistory ?? []}

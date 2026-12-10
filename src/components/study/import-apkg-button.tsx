@@ -18,17 +18,15 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { translateError } from "@/lib/i18n/utils";
 import type { ParsedApkgCard } from "@/lib/import/apkg-reader";
-import type { Plan } from "@/types";
 import { createClient } from "@/lib/supabase/client";
 
 interface ImportApkgButtonProps {
   deckId: string;
-  plan: Plan;
 }
 
 type ParseStage = "idle" | "extracting" | "parsing" | "processing" | "ready" | "error";
 
-export function ImportApkgButton({ deckId, plan }: ImportApkgButtonProps) {
+export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
   const router = useRouter();
   const t = useTranslations("study.apkg");
   const tRoot = useTranslations();
@@ -41,7 +39,6 @@ export function ImportApkgButton({ deckId, plan }: ImportApkgButtonProps) {
   const [dragActive, setDragActive] = useState(false);
   const [parseError, setParseError] = useState("");
   const [parseStage, setParseStage] = useState<ParseStage>("idle");
-  const [limitReached, setLimitReached] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [pending, startTransition] = useTransition();
@@ -53,7 +50,6 @@ export function ImportApkgButton({ deckId, plan }: ImportApkgButtonProps) {
     setDeckName("");
     setParseError("");
     setParseStage("idle");
-    setLimitReached(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -77,13 +73,12 @@ export function ImportApkgButton({ deckId, plan }: ImportApkgButtonProps) {
         "@/lib/import/apkg-reader"
       );
 
-      const result = await parseApkgFile(file, plan, (stage) => {
+      const result = await parseApkgFile(file, (stage) => {
         setParseStage(stage);
       });
 
       setParsedCards(result.cards);
       setDeckName(result.deckName);
-      setLimitReached(!!result.limitReached);
       if (result.mediaFiles) {
         setMediaFiles(result.mediaFiles);
       } else {
@@ -316,21 +311,6 @@ export function ImportApkgButton({ deckId, plan }: ImportApkgButtonProps) {
                 <div className="flex items-start gap-2 text-destructive border border-destructive/20 bg-destructive/5 p-3 rounded-lg text-sm">
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                   <p>{parseError}</p>
-                </div>
-              )}
-
-              {/* Limit reached warning banner */}
-              {limitReached && (
-                <div className="flex items-start gap-2.5 border border-amber-300/40 bg-gradient-to-r from-amber-500/10 to-orange-500/10 p-3 rounded-lg text-sm">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                  <div className="space-y-0.5">
-                    <p className="font-medium text-amber-800 dark:text-amber-300 text-xs uppercase tracking-wider">
-                      Limit Reached
-                    </p>
-                    <p className="text-xs text-amber-700/80 dark:text-amber-400/80">
-                      Only the first 1,000 cards are extracted. Upgrade to Pro for unlimited imports.
-                    </p>
-                  </div>
                 </div>
               )}
 

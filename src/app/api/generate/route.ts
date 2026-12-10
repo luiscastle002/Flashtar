@@ -3,7 +3,6 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateDeckFromText } from "@/lib/openai/generate-deck";
 import { rateLimit } from "@/lib/rate-limit";
-import { canGenerateDeck } from "@/lib/queries/user";
 import { extractTextFromFile, extractTextFromUrl } from "@/lib/ingest/text-extractor";
 import { generateCardAudioAction } from "@/actions/audio";
 
@@ -135,12 +134,6 @@ export async function POST(request: Request) {
   }
 
   logStep(3, "Inputs validated", { validation: validation.success });
-
-  // Check Plan Entitlement
-  const permission = await canGenerateDeck(cardCount);
-  if (!permission.allowed) {
-    return NextResponse.json({ error: permission.reason }, { status: 403 });
-  }
 
   let sourceName = "";
   let sourceUrlForDb = "";

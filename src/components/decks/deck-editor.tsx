@@ -36,8 +36,7 @@ import {
 import { updateDeck } from "@/actions/decks";
 import { downloadCsv, flashcardsToCsv } from "@/lib/export/csv";
 import { toast } from "sonner";
-import type { Deck, Flashcard, Plan, CardAudio } from "@/types";
-import { PLAN_LIMITS } from "@/types";
+import type { Deck, Flashcard, CardAudio } from "@/types";
 import { useTranslations } from "next-intl";
 import { translateError } from "@/lib/i18n/utils";
 
@@ -256,10 +255,9 @@ function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onD
 interface DeckEditorProps {
   deck: Deck;
   initialCards: Flashcard[];
-  plan: Plan;
 }
 
-export function DeckEditor({ deck: initialDeck, initialCards, plan }: DeckEditorProps) {
+export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps) {
   const t = useTranslations("decks");
   const tCommon = useTranslations("common");
   const tErr = useTranslations("errors");
@@ -373,11 +371,6 @@ export function DeckEditor({ deck: initialDeck, initialCards, plan }: DeckEditor
   }
 
   async function handleExportApkg() {
-    if (!PLAN_LIMITS[plan].apkgExport) {
-      toast.error(t("editor.apkg_pro_required"));
-      return;
-    }
-
     setExporting(true);
     const toastId = toast.loading(t("editor.apkg_loading"));
 

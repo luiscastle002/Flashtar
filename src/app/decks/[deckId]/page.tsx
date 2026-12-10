@@ -1,9 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser, getProfile, getSubscription } from "@/lib/queries/user";
+import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { DeckEditor } from "@/components/decks/deck-editor";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import type { Plan, CardAudio } from "@/types";
+import type { CardAudio } from "@/types";
 
 export default async function DeckPage({ params }: { params: Promise<{ deckId: string }> }) {
   const { deckId } = await params;
@@ -11,7 +11,7 @@ export default async function DeckPage({ params }: { params: Promise<{ deckId: s
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [profile, subscription] = await Promise.all([getProfile(), getSubscription(user.id)]);
+  const profile = await getProfile();
 
   const { data: deck } = await supabase
     .from("decks")
@@ -75,7 +75,6 @@ export default async function DeckPage({ params }: { params: Promise<{ deckId: s
       <DeckEditor
         deck={deck}
         initialCards={cardsWithAudios}
-        plan={(subscription?.plan ?? "free") as Plan}
       />
     </DashboardShell>
   );

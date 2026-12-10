@@ -19,21 +19,17 @@ export default async function AdminPage() {
     { count: userCount },
     { count: deckCount },
     { count: generationCount },
-    { data: subscriptions },
     { data: recentGenerations },
   ] = await Promise.all([
     supabase.from("profiles").select("id", { count: "exact", head: true }),
     supabase.from("decks").select("id", { count: "exact", head: true }),
     supabase.from("ai_generations").select("id", { count: "exact", head: true }),
-    supabase.from("subscriptions").select("*").order("created_at", { ascending: false }).limit(10),
     supabase
       .from("ai_generations")
       .select("*, profiles(email)")
       .order("created_at", { ascending: false })
       .limit(10),
   ]);
-
-  const proCount = subscriptions?.filter((s) => s.plan === "pro" && s.status === "active").length ?? 0;
 
   const t = await getTranslations("admin");
   const locale = await getLocale();
@@ -46,7 +42,7 @@ export default async function AdminPage() {
           <p className="text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid sm:grid-cols-3 gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">{t("total_users")}</CardTitle>
@@ -65,34 +61,9 @@ export default async function AdminPage() {
               <p className="text-3xl font-bold">{generationCount ?? 0}</p>
             </CardHeader>
           </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("active_pro")}</CardTitle>
-              <p className="text-3xl font-bold">{proCount}</p>
-            </CardHeader>
-          </Card>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("recent_subs")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {(subscriptions ?? []).map((sub) => (
-                  <div key={sub.id} className="flex justify-between text-sm border-b pb-2 last:border-0">
-                    <span className="capitalize">{sub.plan}</span>
-                    <span className="text-muted-foreground capitalize">{sub.status}</span>
-                  </div>
-                ))}
-                {!subscriptions?.length && (
-                  <p className="text-sm text-muted-foreground">{t("no_subs")}</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
+        <div className="grid gap-6">
           <Card>
             <CardHeader>
               <CardTitle>{t("recent_gens")}</CardTitle>

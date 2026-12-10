@@ -1,7 +1,5 @@
 "use client";
 
-import type { Plan } from "@/types";
-
 /**
  * Client-side APKG file parser.
  *
@@ -72,13 +70,11 @@ function verifyNotesTableExists(db: import("sql.js").Database): boolean {
  * Parses an APKG file in the browser and returns extracted front/back cards.
  *
  * @param file - The .apkg File object from the file input
- * @param plan - The user's subscription plan ('free' | 'pro')
  * @param onProgress - Optional progress callback for UI updates
  * @returns Parsed cards with deck name and note count
  */
 export async function parseApkgFile(
   file: File,
-  plan: Plan,
   onProgress?: (stage: "extracting" | "parsing" | "processing") => void
 ): Promise<ParsedApkgResult> {
   // 1. Validate file basics
@@ -163,7 +159,7 @@ export async function parseApkgFile(
 
     // 7. Extract notes and convert to cards
     onProgress?.("processing");
-    const { cards, deckName, totalNotes, limitReached } = extractCards(db, models, plan);
+    const { cards, deckName, totalNotes } = extractCards(db, models);
 
     if (cards.length === 0) {
       throw new ApkgError("NO_NOTES", "No notes found in this APKG file.");
@@ -186,7 +182,7 @@ export async function parseApkgFile(
       }
     }
 
-    return { cards, deckName, totalNotes, limitReached, mediaFiles };
+    return { cards, deckName, totalNotes, mediaFiles };
   } finally {
     db.close();
   }
@@ -272,9 +268,8 @@ function extractModels(db: import("sql.js").Database): Map<string, AnkiModel> {
 
 function extractCards(
   db: import("sql.js").Database,
-  models: Map<string, AnkiModel>,
-  plan: Plan
-): { cards: ParsedApkgCard[]; deckName: string; totalNotes: number; limitReached: boolean } {
+  models: Map<string, AnkiModel>
+): { cards: ParsedApkgCard[]; deckName: string; totalNotes: number } {
   // Verify notes table schema exists to avoid generic runtime errors (e.g. "no such table: notes")
   if (!verifyNotesTableExists(db)) {
     throw new ApkgError("INVALID_APKG_DATABASE", "The notes table does not exist in the collection database.");
@@ -295,18 +290,11 @@ function extractCards(
   }
 
   const cards: ParsedApkgCard[] = [];
-  const limit = plan === "free" ? 1000 : Infinity;
-  let limitReached = false;
 
   // Stream notes row-by-row using a prepared statement to optimize memory footprint
   const stmt = db.prepare("SELECT mid, flds FROM notes");
   try {
     while (stmt.step()) {
-      if (cards.length >= limit) {
-        limitReached = true;
-        break;
-      }
-
       const row = stmt.get();
       const modelId = String(row[0]);
       const fieldsRaw = String(row[1]);
@@ -322,10 +310,6 @@ function extractCards(
         // Flatten cloze notes into individual cards
         const clozeCards = flattenClozeNote(fields[0] ?? "");
         for (const clozeCard of clozeCards) {
-          if (cards.length >= limit) {
-            limitReached = true;
-            break;
-          }
           if (clozeCard.front.includes(warningText)) {
             continue;
           }
@@ -352,7 +336,7 @@ function extractCards(
     stmt.free(); // Crucial to release WASM/Emscripten statement locks
   }
 
-  return { cards, deckName, totalNotes, limitReached };
+  return { cards, deckName, totalNotes };
 }
 
 // ---------------------------------------------------------------------------

@@ -45,8 +45,7 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { translateError } from "@/lib/i18n/utils";
-import type { Plan, Profile, SavedPrompt } from "@/types";
-import { PLAN_LIMITS } from "@/types";
+import type { Profile, SavedPrompt } from "@/types";
 import { cn } from "@/lib/utils";
 import {
   createSavedPrompt,
@@ -57,12 +56,12 @@ import { SYSTEM_PROMPTS } from "@/lib/constants/system-prompts";
 
 
 interface GeneratePageProps {
-  plan: Plan;
-  monthlyGenerations: number;
   profile: Profile | null;
   initialPrompts: SavedPrompt[];
   googleConnected: boolean;
 }
+
+const MAX_CARDS_PER_REQUEST = 50;
 
 type GenerateMode = "prompt" | "import" | "url";
 
@@ -153,7 +152,7 @@ function getFileIcon(fileName: string) {
   return File;
 }
 
-export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts, googleConnected }: GeneratePageProps) {
+export function GenerateForm({ profile, initialPrompts, googleConnected }: GeneratePageProps) {
   const router = useRouter();
   const t = useTranslations("generate");
   const tCommon = useTranslations("common");
@@ -167,7 +166,6 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
     German: "language.german",
     Chinese: "language.chinese",
   };
-  const limits = PLAN_LIMITS[plan];
   const [generationState, setGenerationState] = useState<GenerationState>("idle");
   const loading = generationState !== "idle";
   const [progress, setProgress] = useState(0);
@@ -392,11 +390,6 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const remaining =
-    limits.monthlyGenerations === Infinity
-      ? Infinity
-      : limits.monthlyGenerations - monthlyGenerations;
-
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
 
@@ -406,14 +399,8 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
     }
 
     const currentCardCountValue = specifyCardCount ? customCardCount : 0;
-    const maxCards = Math.min(limits.maxCardsPerDeck, 50);
-    if (specifyCardCount && customCardCount > maxCards) {
-      toast.error(t("toast_plan_limit", { max: maxCards }));
-      return;
-    }
-
-    if (remaining <= 0) {
-      toast.error(t("toast_limit_reached"));
+    if (specifyCardCount && customCardCount > MAX_CARDS_PER_REQUEST) {
+      toast.error(t("toast_plan_limit", { max: MAX_CARDS_PER_REQUEST }));
       return;
     }
 
@@ -472,14 +459,8 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
     }
 
     const currentCardCountValue = specifyCardCount ? customCardCount : 0;
-    const maxCards = Math.min(limits.maxCardsPerDeck, 50);
-    if (specifyCardCount && customCardCount > maxCards) {
-      toast.error(t("toast_plan_limit", { max: maxCards }));
-      return;
-    }
-
-    if (remaining <= 0) {
-      toast.error(t("toast_limit_reached"));
+    if (specifyCardCount && customCardCount > MAX_CARDS_PER_REQUEST) {
+      toast.error(t("toast_plan_limit", { max: MAX_CARDS_PER_REQUEST }));
       return;
     }
 
@@ -530,14 +511,8 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
     }
 
     const currentCardCountValue = specifyCardCount ? customCardCount : 0;
-    const maxCards = Math.min(limits.maxCardsPerDeck, 50);
-    if (specifyCardCount && customCardCount > maxCards) {
-      toast.error(t("toast_plan_limit", { max: maxCards }));
-      return;
-    }
-
-    if (remaining <= 0) {
-      toast.error(t("toast_limit_reached"));
+    if (specifyCardCount && customCardCount > MAX_CARDS_PER_REQUEST) {
+      toast.error(t("toast_plan_limit", { max: MAX_CARDS_PER_REQUEST }));
       return;
     }
 
@@ -724,17 +699,17 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
               id="cardCount"
               type="number"
               min={1}
-              max={limits.maxCardsPerDeck}
+              max={MAX_CARDS_PER_REQUEST}
               value={customCardCount}
               onChange={(e) => setCustomCardCount(Number(e.target.value))}
               disabled={loading}
               className="max-w-[120px]"
             />
-            <p className="text-xs text-muted-foreground">{t("max_cards_plan", { max: limits.maxCardsPerDeck })}</p>
+            <p className="text-xs text-muted-foreground">{t("max_cards_plan", { max: MAX_CARDS_PER_REQUEST })}</p>
           </div>
         ) : (
           <p className="text-xs text-muted-foreground pt-1.5 leading-relaxed">
-            {t("ai_decide_hint", { max: Math.min(limits.maxCardsPerDeck, 35) })}
+            {t("ai_decide_hint", { max: 35 })}
           </p>
         )}
       </div>
@@ -753,21 +728,6 @@ export function GenerateForm({ plan, monthlyGenerations, profile, initialPrompts
             {t("description")}
           </p>
         </div>
-
-        {remaining !== Infinity && (
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex justify-between text-sm mb-2">
-                <span>{t("monthly_remaining")}</span>
-                <span className="font-medium">{t("remaining_count", { remaining, total: limits.monthlyGenerations })}</span>
-              </div>
-              <Progress
-                value={(monthlyGenerations / limits.monthlyGenerations) * 100}
-                className="h-2"
-              />
-            </CardContent>
-          </Card>
-        )}
 
         {/* Tab Selector */}
         <div className="flex p-1 bg-card/70 backdrop-blur-md rounded-xl border border-border/50 w-full shadow-md">

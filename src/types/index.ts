@@ -1,7 +1,5 @@
 import type { Locale } from "@/lib/i18n/config";
 
-export type Plan = "free" | "pro";
-export type SubscriptionStatus = "active" | "canceled" | "past_due" | "trialing" | "inactive";
 export type CardType = "basic" | "cloze" | "mixed";
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 export type GenerationStatus = "pending" | "processing" | "completed" | "failed";
@@ -15,25 +13,6 @@ export interface Profile {
   avatar_type: 'google' | 'custom';
   custom_avatar_path: string | null;
   preferred_language?: Locale | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface Subscription {
-  id: string;
-  user_id: string;
-  stripe_customer_id: string | null;
-  stripe_subscription_id: string | null;
-  paddle_customer_id: string | null;
-  paddle_subscription_id: string | null;
-  paypal_customer_id: string | null;
-  paypal_subscription_id: string | null;
-  billing_provider: 'stripe' | 'paddle' | 'paypal';
-  status: SubscriptionStatus;
-  plan: Plan;
-  billing_interval?: 'monthly' | 'annual' | null;
-  current_period_start: string | null;
-  current_period_end: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -90,38 +69,7 @@ export interface GeneratedDeck {
 export interface DashboardStats {
   totalDecks: number;
   totalFlashcards: number;
-  monthlyGenerations: number;
-  generationLimit: number;
-  plan: Plan;
-  subscriptionStatus: SubscriptionStatus;
 }
-
-export const PLAN_LIMITS = {
-  free: {
-    monthlyGenerations: 3,
-    maxCardsPerDeck: 50,
-    apkgExport: false,
-    // Study Mode v2
-    studyDecks: 3,
-    mediaStorageMb: 0,       // free users: URL-only, no file uploads
-    apkgImport: true,
-    audioCards: false,
-    fullStats: false,
-    fsrs: false,
-  },
-  pro: {
-    monthlyGenerations: Infinity,
-    maxCardsPerDeck: 500,
-    apkgExport: true,
-    // Study Mode v2
-    studyDecks: Infinity,
-    mediaStorageMb: 2048,    // 2 GB
-    apkgImport: true,
-    audioCards: true,
-    fullStats: true,
-    fsrs: true,
-  },
-} as const;
 
 // ---------------------------------------------------------------------------
 // Study Mode v2 Types
