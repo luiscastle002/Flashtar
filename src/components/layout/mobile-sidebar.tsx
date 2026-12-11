@@ -13,10 +13,9 @@ import type { Profile } from "@/types";
 interface MobileSidebarProps {
   profile?: Profile | null;
   dueCount?: number | null;
-  coursesDueCount?: number | null;
 }
 
-export function MobileSidebar({ profile, dueCount, coursesDueCount }: MobileSidebarProps) {
+export function MobileSidebar({ profile, dueCount }: MobileSidebarProps) {
   const t = useTranslations("navigation");
   const pathname = usePathname();
   const { isMobileOpen, setMobileOpen } = useSidebar();
@@ -54,7 +53,6 @@ export function MobileSidebar({ profile, dueCount, coursesDueCount }: MobileSide
             <SidebarContent
               profile={profile}
               dueCount={dueCount}
-              coursesDueCount={coursesDueCount}
               forceExpanded={true}
               onItemClick={() => setMobileOpen(false)}
             />

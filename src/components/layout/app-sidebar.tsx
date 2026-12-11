@@ -11,13 +11,11 @@ import type { Profile } from "@/types";
 interface AppSidebarProps {
   profile?: Profile | null;
   dueCount?: number | null;
-  coursesDueCount?: number | null;
 }
 
 export function AppSidebar({
   profile,
   dueCount,
-  coursesDueCount,
 }: AppSidebarProps) {
   const { isCollapsed } = useSidebar();
 
@@ -51,7 +49,6 @@ export function AppSidebar({
         <SidebarContent
           profile={profile}
           dueCount={dueCount}
-          coursesDueCount={coursesDueCount}
         />
       </div>
 

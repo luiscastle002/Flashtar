@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,7 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
           ) : generatedDecks.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">
               {t("no_decks")}{" "}
-              <a href="/generate" className="underline">{t("generate_first")}</a>
+              <Link href="/decks" className="underline">{t("generate_first")}</Link>
             </div>
           ) : (
             <ScrollArea className="h-64">

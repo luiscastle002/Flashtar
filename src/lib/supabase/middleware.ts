@@ -32,7 +32,6 @@ export async function updateSession(request: NextRequest) {
   const isProtected =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/decks") ||
-    pathname.startsWith("/generate") ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/admin");
 

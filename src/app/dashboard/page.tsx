@@ -8,11 +8,12 @@ import { Layers, Sparkles, ArrowRight } from "lucide-react";
 import { getTranslations, getLocale } from "next-intl/server";
 
 export default async function DashboardPage() {
-  const [stats, recentDecks, profile, t, locale] = await Promise.all([
+  const [stats, recentDecks, profile, t, tNav, locale] = await Promise.all([
     getDashboardStats(),
     getRecentDecks(),
     getProfile(),
     getTranslations("dashboard"),
+    getTranslations("navigation"),
     getLocale(),
   ]);
 
@@ -45,13 +46,13 @@ export default async function DashboardPage() {
 
         <div className="flex flex-col sm:flex-row gap-4">
           <Button asChild size="lg">
-            <Link href="/generate">
-              <Sparkles className="mr-2 h-4 w-4" />
-              {t("generate_new")}
+            <Link href="/decks">
+              <Layers className="mr-2 h-4 w-4" />
+              {t("view_all")}
             </Link>
           </Button>
           <Button variant="outline" size="lg" asChild>
-            <Link href="/decks">{t("view_all")}</Link>
+            <Link href="/study">{tNav("study")}</Link>
           </Button>
         </div>
 
@@ -70,7 +71,7 @@ export default async function DashboardPage() {
                 <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                 <p className="text-muted-foreground mb-4">{t("no_decks_yet")}</p>
                 <Button asChild>
-                  <Link href="/generate">{t("generate_deck")}</Link>
+                  <Link href="/decks">{t("view_all")}</Link>
                 </Button>
               </CardContent>
             </Card>

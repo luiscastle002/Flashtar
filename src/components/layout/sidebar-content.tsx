@@ -13,7 +13,6 @@ import type { Profile } from "@/types";
 interface SidebarContentProps {
   profile?: Profile | null;
   dueCount?: number | null;
-  coursesDueCount?: number | null;
   forceExpanded?: boolean;
   onItemClick?: () => void;
 }
@@ -21,7 +20,6 @@ interface SidebarContentProps {
 export function SidebarContent({
   profile,
   dueCount,
-  coursesDueCount,
   forceExpanded = false,
   onItemClick,
 }: SidebarContentProps) {
@@ -43,7 +41,7 @@ export function SidebarContent({
       : pathname.startsWith(href);
     const Icon = icon;
 
-    const badgeCount = key === "study" ? dueCount : (key === "courses" ? coursesDueCount : null);
+    const badgeCount = key === "study" ? dueCount : null;
     const hasBadge = typeof badgeCount === "number" && badgeCount > 0;
 
     const linkEl = (

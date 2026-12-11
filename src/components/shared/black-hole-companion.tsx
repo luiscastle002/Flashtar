@@ -116,9 +116,7 @@ export function BlackHoleCompanion() {
       ];
 
       let contextPrompt = "";
-      if (pathname.includes("/study/courses")) {
-        contextPrompt = t("prompt_courses");
-      } else if (pathname.includes("/study")) {
+      if (pathname.includes("/study")) {
         contextPrompt = t("prompt_study");
       } else if (pathname.includes("/settings")) {
         contextPrompt = t("prompt_settings");
