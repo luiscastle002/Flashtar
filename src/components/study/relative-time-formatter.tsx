@@ -1,16 +1,22 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { formatDistanceToNow } from "date-fns";
 
 interface RelativeTimeFormatterProps {
   date: string;
 }
 
+function formatAbsoluteDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
 export function RelativeTimeFormatter({ date }: RelativeTimeFormatterProps) {
   const [mounted, setMounted] = useState(false);
-  const format = useFormatter();
-  const t = useTranslations("study.deck_view");
 
   useEffect(() => {
     setMounted(true);
@@ -20,39 +26,15 @@ export function RelativeTimeFormatter({ date }: RelativeTimeFormatterProps) {
 
   // SSR / Hydration-safe fallback: render absolute formatted date
   if (!mounted) {
-    return (
-      <span>
-        {t("last_studied_at", {
-          time: format.dateTime(dateObj, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          }),
-        })}
-      </span>
-    );
+    return <span>Studied {formatAbsoluteDate(dateObj)}</span>;
   }
 
   // Client-side render: relative time
   try {
-    const relativeTimeStr = format.relativeTime(dateObj);
-    return (
-      <span>
-        {t("last_studied_at", { time: relativeTimeStr })}
-      </span>
-    );
+    const relativeTimeStr = formatDistanceToNow(dateObj, { addSuffix: true });
+    return <span>Studied {relativeTimeStr}</span>;
   } catch {
     // Fallback if relative formatting fails
-    return (
-      <span>
-        {t("last_studied_at", {
-          time: format.dateTime(dateObj, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          }),
-        })}
-      </span>
-    );
+    return <span>Studied {formatAbsoluteDate(dateObj)}</span>;
   }
 }

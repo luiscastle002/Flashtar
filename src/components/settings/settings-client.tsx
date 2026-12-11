@@ -14,20 +14,17 @@ import { changePassword, changeEmail } from "@/actions/auth";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { compressToIcon, getProfileAvatarDisplayUrl } from "@/lib/utils/image";
-import { updateProfileAvatar, resetToGoogleAvatar, getGoogleAvatar, updatePreferredLanguage } from "@/actions/profile";
-import type { Locale } from "@/lib/i18n/config";
-import { CountryFlag } from "@/components/shared/country-flag";
-
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useTranslations, useLocale } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { updateProfileAvatar, resetToGoogleAvatar, getGoogleAvatar } from "@/actions/profile";
+import { formatError } from "@/lib/errors";
 import { getGoogleAuthUrl, disconnectGoogleDrive, reSyncFailedUploads } from "@/actions/integrations";
+
+const AUDIO_ACTION_LABELS: Record<string, string> = {
+  monthly_grant: "Monthly Credit Grant",
+  tts_generation: "Text-to-Speech Generation",
+  rollback_failed_upload: "Failed Upload Rollback",
+  manual_deduction: "Manual Deduction",
+  unknown: "Action",
+};
 
 
 interface SettingsClientProps {
@@ -61,13 +58,9 @@ export function SettingsClient({
   audioHistory,
   hasQuotaExceeded
 }: SettingsClientProps) {
-  const t = useTranslations("settings");
-  const tRoot = useTranslations();
-  const locale = useLocale();
-
   const formatDate = (dateStr: string) => {
     try {
-      return new Intl.DateTimeFormat(locale, {
+      return new Intl.DateTimeFormat("en", {
         year: "numeric",
         month: "numeric",
         day: "numeric",
@@ -79,7 +72,7 @@ export function SettingsClient({
 
   const formatDateTime = (dateStr: string) => {
     try {
-      return new Intl.DateTimeFormat(locale, {
+      return new Intl.DateTimeFormat("en", {
         year: "numeric",
         month: "numeric",
         day: "numeric",
@@ -100,7 +93,6 @@ export function SettingsClient({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordLoading, setPasswordLoading] = useState(false);
-  const [langLoading, setLangLoading] = useState(false);
 
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -125,13 +117,13 @@ export function SettingsClient({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error(t("toast.size_exceeded"));
+      toast.error("File size exceeds 5MB limit.");
       return;
     }
 
     const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
     if (!allowedTypes.includes(file.type)) {
-      toast.error(t("toast.unsupported_format"));
+      toast.error("Unsupported file format. Please upload PNG, JPG, or WEBP.");
       return;
     }
 
@@ -143,7 +135,7 @@ export function SettingsClient({
       const clientSupabase = createClient();
       const { data: { user } } = await clientSupabase.auth.getUser();
       if (!user) {
-        toast.error(t("toast.session_not_found"));
+        toast.error("User session not found.");
         setAvatarUploading(false);
         return;
       }
@@ -158,7 +150,7 @@ export function SettingsClient({
         });
 
       if (uploadError) {
-        toast.error(`${tRoot("errors.profile.avatar_resolve_failed")}: ${uploadError.message}`);
+        toast.error(`Failed to resolve avatar URL: ${uploadError.message}`);
         setAvatarUploading(false);
         return;
       }
@@ -167,9 +159,9 @@ export function SettingsClient({
       const res = await updateProfileAvatar(dbPath);
 
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else {
-        toast.success(t("toast.picture_updated"));
+        toast.success("Profile picture updated successfully!");
         if (res.data) {
           setCurrentProfile(res.data as Profile);
         }
@@ -177,7 +169,7 @@ export function SettingsClient({
       }
     } catch (err) {
       console.error(err);
-      toast.error(tRoot("errors.profile.avatar_resolve_failed"));
+      toast.error("Failed to resolve avatar URL");
     } finally {
       setAvatarUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -189,16 +181,16 @@ export function SettingsClient({
     try {
       const res = await resetToGoogleAvatar();
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else {
-        toast.success(t("toast.picture_removed"));
+        toast.success("Profile picture removed.");
         if (res.data) {
           setCurrentProfile(res.data as Profile);
         }
         router.refresh();
       }
     } catch {
-      toast.error(tRoot("errors.profile.avatar_resolve_failed"));
+      toast.error("Failed to resolve avatar URL");
     } finally {
       setAvatarUploading(false);
     }
@@ -206,23 +198,23 @@ export function SettingsClient({
 
   async function handleUseGoogleAvatar() {
     if (!googleAvatarUrl) {
-      toast.error(t("toast.no_google_photo"));
+      toast.error("No Google profile photo available.");
       return;
     }
     setAvatarUploading(true);
     try {
       const res = await resetToGoogleAvatar();
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else {
-        toast.success(t("toast.switched_google"));
+        toast.success("Switched to Google profile photo.");
         if (res.data) {
           setCurrentProfile(res.data as Profile);
         }
         router.refresh();
       }
     } catch {
-      toast.error(tRoot("errors.profile.avatar_resolve_failed"));
+      toast.error("Failed to resolve avatar URL");
     } finally {
       setAvatarUploading(false);
     }
@@ -260,13 +252,13 @@ export function SettingsClient({
       formData.append("email", newEmail);
       const res = await changeEmail(formData);
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else {
-        toast.success(t("toast.email_change_requested"));
+        toast.success("Email change requested.");
         setNewEmail("");
       }
     } catch {
-      toast.error(t("toast.email_update_failed"));
+      toast.error("Failed to request email change.");
     } finally {
       setEmailLoading(false);
     }
@@ -275,11 +267,11 @@ export function SettingsClient({
   async function handlePasswordChange(e: React.FormEvent) {
     e.preventDefault();
     if (newPassword.length < 8) {
-      toast.error(t("toast.password_short"));
+      toast.error("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error(t("toast.passwords_mismatch"));
+      toast.error("New passwords do not match.");
       return;
     }
     setPasswordLoading(true);
@@ -293,42 +285,17 @@ export function SettingsClient({
 
       const res = await changePassword(formData);
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else {
-        toast.success(t("toast.password_updated"));
+        toast.success("Password updated successfully!");
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
       }
     } catch {
-      toast.error(t("toast.password_update_failed"));
+      toast.error("Failed to update password.");
     } finally {
       setPasswordLoading(false);
-    }
-  }
-
-  async function handleLanguageChange(val: string) {
-    const langCode = val as Locale;
-    setLangLoading(true);
-    try {
-      // 1. Set the cookie NEXT_LOCALE with 1 year expiration
-      document.cookie = `NEXT_LOCALE=${langCode}; path=/; max-age=31536000; SameSite=Lax`;
-
-      // 2. Call the server action to update database
-      const res = await updatePreferredLanguage(langCode);
-      if (res && "error" in res && res.error) {
-        toast.error(translateError(res.error, tRoot));
-      } else {
-        toast.success(t("toast.language_updated"));
-        if (res && "data" in res && res.data) {
-          setCurrentProfile(res.data as Profile);
-        }
-        router.refresh();
-      }
-    } catch {
-      toast.error(t("toast.language_update_failed"));
-    } finally {
-      setLangLoading(false);
     }
   }
 
@@ -339,33 +306,33 @@ export function SettingsClient({
     try {
       const res = await getGoogleAuthUrl();
       if (res.error) {
-        toast.error(translateError(res.error, tRoot));
+        toast.error(formatError(res.error));
       } else if (res.url) {
         window.location.href = res.url;
       } else {
-        toast.error(t("google_drive.toast_connect_failed"));
+        toast.error("Failed to connect Google Drive.");
       }
     } catch {
-      toast.error(t("google_drive.toast_connect_failed"));
+      toast.error("Failed to connect Google Drive.");
     } finally {
       setGoogleLoading(null);
     }
   }
 
   async function handleGoogleDisconnect() {
-    if (!window.confirm(tRoot("common.delete") + "?")) return;
+    if (!window.confirm("Delete?")) return;
     setGoogleLoading("disconnect");
     try {
       const res = await disconnectGoogleDrive();
       if (res.error) {
-        toast.error(t("google_drive.toast_disconnect_failed", { error: res.error }));
+        toast.error(`Failed to disconnect: ${res.error}`);
       } else {
-        toast.success(t("google_drive.toast_disconnected"));
+        toast.success("Successfully disconnected Google Drive.");
         router.refresh();
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(t("google_drive.toast_disconnect_failed", { error: errMsg }));
+      toast.error(`Failed to disconnect: ${errMsg}`);
     } finally {
       setGoogleLoading(null);
     }
@@ -378,7 +345,7 @@ export function SettingsClient({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(tRoot("common.save"));
+        toast.success("Save");
         router.refresh();
       }
     } catch (err) {
@@ -392,15 +359,15 @@ export function SettingsClient({
   return (
     <div className="max-w-2xl mx-auto space-y-6">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">{t("title")}</h1>
-          <p className="text-muted-foreground">{t("subtitle")}</p>
+          <h1 className="text-2xl md:text-3xl font-bold">Settings</h1>
+          <p className="text-muted-foreground">Manage your account and subscription</p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <User className="h-5 w-5" />
-              {t("profile")}
+              Profile
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -422,9 +389,9 @@ export function SettingsClient({
               </div>
               
               <div className="space-y-2 text-center sm:text-left">
-                <h3 className="text-sm font-semibold">{t("profile_picture")}</h3>
+                <h3 className="text-sm font-semibold">Profile Picture</h3>
                 <p className="text-xs text-muted-foreground">
-                  {t("avatar_limits")}
+                  PNG, JPG, or WEBP. Max 5MB (automatically compressed to 256x256 WebP).
                 </p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <input
@@ -445,7 +412,7 @@ export function SettingsClient({
                         onClick={() => fileInputRef.current?.click()}
                         disabled={avatarUploading}
                       >
-                        {t("replace_photo")}
+                        Replace Photo
                       </Button>
                       <Button
                         type="button"
@@ -455,7 +422,7 @@ export function SettingsClient({
                         onClick={handleRemoveAvatar}
                         disabled={avatarUploading}
                       >
-                        {t("remove_photo")}
+                        Remove Photo
                       </Button>
                     </>
                   ) : (
@@ -466,7 +433,7 @@ export function SettingsClient({
                       onClick={() => fileInputRef.current?.click()}
                       disabled={avatarUploading}
                     >
-                      {t("upload_photo")}
+                      Upload Photo
                     </Button>
                   )}
                   
@@ -478,7 +445,7 @@ export function SettingsClient({
                       onClick={handleUseGoogleAvatar}
                       disabled={avatarUploading}
                     >
-                      {t("use_google_photo")}
+                      Use Google Photo
                     </Button>
                   )}
                 </div>
@@ -486,47 +453,12 @@ export function SettingsClient({
             </div>
 
             <div className="space-y-2">
-              <Label>{tRoot("auth.email")}</Label>
+              <Label>Email</Label>
               <Input value={profile?.email ?? ""} disabled />
             </div>
             <div className="space-y-2">
-              <Label>{t("full_name")}</Label>
+              <Label>Full Name</Label>
               <Input value={profile?.full_name ?? ""} disabled />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="preferred-language">{t("preferred_language")}</Label>
-              <Select
-                value={currentProfile?.preferred_language ?? "en"}
-                onValueChange={handleLanguageChange}
-                disabled={langLoading}
-              >
-                <SelectTrigger id="preferred-language">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="en">
-                    <span className="flex items-center gap-2">
-                      English <CountryFlag value="en" className="h-3.5 w-5 rounded-xs" />
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="es">
-                    <span className="flex items-center gap-2">
-                      Español <CountryFlag value="es" className="h-3.5 w-5 rounded-xs" />
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="pt">
-                    <span className="flex items-center gap-2">
-                      Português <CountryFlag value="pt" className="h-3.5 w-5 rounded-xs" />
-                    </span>
-                  </SelectItem>
-                  <SelectItem value="ja">
-                    <span className="flex items-center gap-2">
-                      日本語 <CountryFlag value="ja" className="h-3.5 w-5 rounded-xs" />
-                    </span>
-                  </SelectItem>
-
-                </SelectContent>
-              </Select>
             </div>
           </CardContent>
         </Card>
@@ -537,10 +469,10 @@ export function SettingsClient({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl">
               <HardDrive className="h-5 w-5 text-blue-500" />
-              {t("google_drive.title")}
+              Google Drive Storage (BYOS)
             </CardTitle>
             <CardDescription className="text-sm">
-              {t("google_drive.description")}
+              Bring Your Own Storage. Connect your Google account to automatically store generated Text-to-Speech audio files and media in your private Google Drive under &apos;Flashtar/Audio&apos;.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -556,8 +488,8 @@ export function SettingsClient({
                       }`} />
                       <span className="font-semibold text-sm capitalize">
                         {googleConnection.connection_status === "connected" 
-                          ? t("google_drive.status_connected") 
-                          : t("google_drive.status_error")}
+                          ? "Connected" 
+                          : "Connection Expired / Revoked"}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -574,7 +506,7 @@ export function SettingsClient({
                         className="gap-2 border-primary/20 hover:bg-primary/5 hover:text-primary transition-all"
                       >
                         <RefreshCw className={`h-4 w-4 ${googleLoading === "connect" ? "animate-spin" : ""}`} />
-                        {t("google_drive.reconnect_button")}
+                        Reconnect
                       </Button>
                     )}
                     <Button 
@@ -587,7 +519,7 @@ export function SettingsClient({
                       {googleLoading === "disconnect" ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        t("google_drive.disconnect_button")
+                        "Disconnect Drive"
                       )}
                     </Button>
                   </div>
@@ -595,11 +527,11 @@ export function SettingsClient({
 
                 <div className="border-t border-border/60 pt-3 flex flex-col gap-1.5 text-xs text-muted-foreground">
                   <div className="flex justify-between">
-                    <span>{t("google_drive.email_label")}:</span>
+                    <span>Google Account Email:</span>
                     <span className="font-mono text-foreground/80">{googleConnection.google_email}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>{t("google_drive.folder_label")}:</span>
+                    <span>Storage Folder ID:</span>
                     <span className="font-mono text-foreground/80">{googleConnection.audio_folder_id || googleConnection.root_folder_id || "N/A"}</span>
                   </div>
                 </div>
@@ -610,9 +542,9 @@ export function SettingsClient({
                   <HardDrive className="h-6 w-6" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-semibold text-sm">{t("google_drive.title")}</h3>
+                  <h3 className="font-semibold text-sm">Google Drive Storage (BYOS)</h3>
                   <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                    {t("google_drive.description")}
+                    Bring Your Own Storage. Connect your Google account to automatically store generated Text-to-Speech audio files and media in your private Google Drive under &apos;Flashtar/Audio&apos;.
                   </p>
                 </div>
                 <Button 
@@ -625,7 +557,7 @@ export function SettingsClient({
                   ) : (
                     <HardDrive className="h-4 w-4" />
                   )}
-                  {t("google_drive.connect_button")}
+                  Connect Google Drive
                 </Button>
               </div>
             )}
@@ -637,10 +569,10 @@ export function SettingsClient({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl">
               <CreditCard className="h-5 w-5 text-indigo-500" />
-              {t("audio_usage.title")}
+              Audio Character Credits
             </CardTitle>
             <CardDescription className="text-sm">
-              {t("audio_usage.description")}
+              Generating text-to-speech audio consumes character credits. Your credits reset monthly based on your subscription.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -649,10 +581,7 @@ export function SettingsClient({
                 <div className="space-y-2">
                   <div className="flex justify-between items-end text-sm">
                     <span className="font-medium text-muted-foreground">
-                      {t("audio_usage.credits_remaining", { 
-                        used: audioUsage.used_this_month, 
-                        limit: audioUsage.monthly_limit 
-                      })}
+                      {`${audioUsage.used_this_month.toLocaleString("en")} / ${audioUsage.monthly_limit.toLocaleString("en")} characters used this month`}
                     </span>
                     <span className="text-xs font-semibold text-foreground">
                       {Math.max(0, 100 - Math.round((audioUsage.used_this_month / audioUsage.monthly_limit) * 100))}% remaining
@@ -671,7 +600,7 @@ export function SettingsClient({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {t("audio_usage.period_ends", { date: formatDate(audioUsage.period_end) })}
+                    {`Next reset on ${formatDate(audioUsage.period_end)}`}
                   </p>
                 </div>
 
@@ -708,7 +637,7 @@ export function SettingsClient({
                 <div className="space-y-3 pt-2">
                   <h4 className="text-sm font-semibold flex items-center gap-1.5">
                     <RefreshCw className="h-4 w-4 text-muted-foreground" />
-                    {t("audio_usage.history_title")}
+                    Audio Generation Log
                   </h4>
                   {audioHistory.length > 0 ? (
                     <div className="border border-border rounded-xl divide-y divide-border overflow-hidden bg-muted/10 max-h-[220px] overflow-y-auto custom-scrollbar">
@@ -716,7 +645,7 @@ export function SettingsClient({
                         <div key={item.id} className="flex justify-between items-center p-3 text-xs hover:bg-muted/30 transition-all duration-200">
                           <div className="space-y-1 text-left">
                             <p className="font-medium">
-                              {t(`audio_usage.action.${item.action_type}`, { defaultValue: item.action_type })}
+                              {AUDIO_ACTION_LABELS[item.action_type] ?? item.action_type}
                             </p>
                             <p className="text-[10px] text-muted-foreground">
                               {formatDateTime(item.created_at)}
@@ -730,7 +659,7 @@ export function SettingsClient({
                                   ? "text-green-500 dark:text-green-400"
                                   : "text-muted-foreground"
                             }`}>
-                              {item.characters_consumed > 0 ? `-${item.characters_consumed}` : item.characters_consumed < 0 ? `+${Math.abs(item.characters_consumed)}` : "0"} {t("audio_usage.characters", { count: Math.abs(item.characters_consumed) })}
+                              {item.characters_consumed > 0 ? `-${item.characters_consumed}` : item.characters_consumed < 0 ? `+${Math.abs(item.characters_consumed)}` : "0"} {Math.abs(item.characters_consumed) === 1 ? "character" : "characters"}
                             </span>
                           </div>
                         </div>
@@ -738,7 +667,7 @@ export function SettingsClient({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground italic text-center py-4 bg-muted/20 border border-dashed border-border rounded-xl">
-                      {t("audio_usage.no_history")}
+                      No recent generation logs.
                     </p>
                   )}
                 </div>
@@ -753,16 +682,16 @@ export function SettingsClient({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Mail className="h-5 w-5" />
-              {t("change_email")}
+              Change Email
             </CardTitle>
             <CardDescription>
-              {t("change_email_desc")}
+              Update your account email address. Confirmation links will be sent to both your current and new email addresses.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleEmailChange} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="new-email">{t("new_email_address")}</Label>
+                <Label htmlFor="new-email">New Email Address</Label>
                 <Input
                   id="new-email"
                   type="email"
@@ -773,7 +702,7 @@ export function SettingsClient({
                 />
               </div>
               <Button type="submit" disabled={emailLoading}>
-                {emailLoading ? tRoot("auth.updating") : t("update_email_button")}
+                {emailLoading ? "Updating..." : "Update Email"}
               </Button>
             </form>
           </CardContent>
@@ -783,19 +712,19 @@ export function SettingsClient({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Key className="h-5 w-5" />
-              {t("change_password")}
+              Change Password
             </CardTitle>
             <CardDescription>
-              {t("change_password_desc")}
+              Update your security credentials.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {checkingUser ? (
-              <p className="text-sm text-muted-foreground animate-pulse">{t("checking_status")}</p>
+              <p className="text-sm text-muted-foreground animate-pulse">Checking credentials status...</p>
             ) : isEmailUser ? (
               <form onSubmit={handlePasswordChange} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="current-password">{t("current_password")}</Label>
+                  <Label htmlFor="current-password">Current Password</Label>
                   <Input
                     id="current-password"
                     type="password"
@@ -805,7 +734,7 @@ export function SettingsClient({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="new-password">{t("new_password")}</Label>
+                  <Label htmlFor="new-password">New Password</Label>
                   <Input
                     id="new-password"
                     type="password"
@@ -815,7 +744,7 @@ export function SettingsClient({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="confirm-password">{t("confirm_password")}</Label>
+                  <Label htmlFor="confirm-password">Confirm Password</Label>
                   <Input
                     id="confirm-password"
                     type="password"
@@ -825,12 +754,12 @@ export function SettingsClient({
                   />
                 </div>
                 <Button type="submit" disabled={passwordLoading}>
-                  {passwordLoading ? tRoot("auth.updating") : t("update_password_button")}
+                  {passwordLoading ? "Updating..." : "Update Password"}
                 </Button>
               </form>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {t("oauth_notice")}
+                You are currently signed in using Google/OAuth. Password management is handled by your identity provider.
               </p>
             )}
           </CardContent>

@@ -15,8 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { importFromCsv } from "@/actions/imports";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 
 interface ImportCsvButtonProps {
   deckId: string;
@@ -30,8 +29,6 @@ interface ParsedCard {
 
 export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
   const router = useRouter();
-  const t = useTranslations("study.csv");
-  const tRoot = useTranslations();
   
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -100,7 +97,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
       }
 
       if (rows.length === 0) {
-        setParseError(t("invalid_rows"));
+        setParseError("Could not find any valid rows. Ensure values are comma-separated.");
         return;
       }
 
@@ -119,7 +116,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
 
       const finalRows = rows.slice(startIndex);
       if (finalRows.length === 0) {
-        setParseError(t("header_only"));
+        setParseError("The file only contains a header row.");
         return;
       }
 
@@ -127,7 +124,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
       setParseError("");
     } catch (err) {
       console.error(err);
-      setParseError(t("parse_error"));
+      setParseError("An error occurred while parsing the CSV file.");
     }
   }
 
@@ -139,7 +136,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
 
   function processFile(file: File) {
     if (file.type !== "text/csv" && !file.name.endsWith(".csv")) {
-      setParseError(t("unsupported_format"));
+      setParseError("Only .csv files are supported.");
       return;
     }
     setFileName(file.name);
@@ -150,7 +147,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
       parseCsvContent(text);
     };
     reader.onerror = () => {
-      setParseError(t("read_failed"));
+      setParseError("Failed to read file.");
     };
     reader.readAsText(file);
   }
@@ -182,11 +179,12 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
     startTransition(async () => {
       const result = await importFromCsv(deckId, parsedRows);
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tRoot));
+        toast.error(formatError(result.error));
         return;
       }
 
-      toast.success(t("toast_success", { count: result.imported ?? 0 }));
+      const importedCount = result.imported ?? 0;
+      toast.success(`Imported ${importedCount} ${importedCount === 1 ? "card" : "cards"} successfully!`);
       setOpen(false);
       router.refresh();
     });
@@ -199,14 +197,14 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Upload className="h-4 w-4 mr-1.5" />
-          {t("button")}
+          Import CSV
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogTitle>Import from CSV</DialogTitle>
           <DialogDescription>
-            {t("description")}
+            Upload a CSV file. The first column will be imported as **Front**, the second as **Back**, and the optional third column (semicolon-separated) as **Tags**.
           </DialogDescription>
         </DialogHeader>
 
@@ -244,8 +242,8 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
               <div className="p-3 bg-primary/10 rounded-full text-primary">
                 <Upload className="h-6 w-6" />
               </div>
-              <p className="text-sm font-medium">{t("upload_drag")}</p>
-              <p id="csv-upload-limits" className="text-xs text-muted-foreground">{t("support_format")}</p>
+              <p className="text-sm font-medium">Click to upload or drag & drop</p>
+              <p id="csv-upload-limits" className="text-xs text-muted-foreground">Supported format: CSV (max 10MB)</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -256,12 +254,12 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate">{fileName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {tRoot("study.import.cards_count_plural", { count: parsedRows.length })}
+                      {`${parsedRows.length} ${parsedRows.length === 1 ? "card" : "cards"}`}
                     </p>
                   </div>
                 </div>
                 <Button variant="ghost" size="sm" onClick={resetState} disabled={pending}>
-                  {t("change_file")}
+                  Change File
                 </Button>
               </div>
 
@@ -277,15 +275,15 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
               {!parseError && parsedRows.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    {t("preview_title")}
+                    Preview (First 5 rows):
                   </p>
                   <div className="border rounded-md overflow-hidden bg-accent/5">
                     <table className="w-full text-xs text-left border-collapse">
                       <thead>
                         <tr className="bg-accent/20 border-b">
-                          <th className="p-2 font-semibold">{t("table_front")}</th>
-                          <th className="p-2 font-semibold">{t("table_back")}</th>
-                          <th className="p-2 font-semibold">{t("table_tags")}</th>
+                          <th className="p-2 font-semibold">Front</th>
+                          <th className="p-2 font-semibold">Back</th>
+                          <th className="p-2 font-semibold">Tags</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -319,7 +317,7 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
 
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={pending}>
-            {tRoot("common.cancel")}
+            Cancel
           </Button>
           <Button
             size="sm"
@@ -329,10 +327,10 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
             {pending ? (
               <>
                 <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                {tRoot("common.creating")}
+                Creating...
               </>
             ) : (
-              t("confirm_button")
+              "Confirm Import"
             )}
           </Button>
         </DialogFooter>

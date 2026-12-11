@@ -17,8 +17,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { importFromGeneratedDeck } from "@/actions/imports";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 
 interface ImportToStudyDeckButtonProps {
   deckId: string; // The study deck we're importing INTO
@@ -28,8 +27,6 @@ interface ImportToStudyDeckButtonProps {
 // to avoid prop-drilling through the server chain.
 export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps) {
   const router = useRouter();
-  const t = useTranslations("study.import");
-  const tRoot = useTranslations();
   
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -63,14 +60,15 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
     startTransition(async () => {
       const result = await importFromGeneratedDeck(selectedDeckId, [deckId]);
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tRoot));
+        toast.error(formatError(result.error));
         return;
       }
       const summary = result.results?.[0];
       if (summary?.imported === 0) {
-        toast.info(t("all_imported"));
+        toast.info("All cards from this deck are already imported.");
       } else {
-        toast.success(t("toast_success", { count: summary?.imported ?? 0 }));
+        const importedCount = summary?.imported ?? 0;
+        toast.success(`Imported ${importedCount} ${importedCount === 1 ? "card" : "cards"}!`);
       }
       setOpen(false);
       router.refresh();
@@ -82,14 +80,14 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Plus className="h-4 w-4 mr-1.5" />
-          {t("button")}
+          Add Cards
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogTitle>Import cards</DialogTitle>
           <DialogDescription>
-            {t("description")}
+            Choose an AI-generated deck to snapshot into this study deck. Cards won&apos;t be duplicated if already imported.
           </DialogDescription>
         </DialogHeader>
 
@@ -100,8 +98,8 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
             </div>
           ) : generatedDecks.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">
-              {t("no_decks")}{" "}
-              <Link href="/decks" className="underline">{t("generate_first")}</Link>
+              No generated decks found.{" "}
+              <Link href="/decks" className="underline">Generate one first.</Link>
             </div>
           ) : (
             <ScrollArea className="h-64">
@@ -120,7 +118,7 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
                     <div className="min-w-0">
                       <p className="font-medium text-sm truncate">{deck.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {t("cards_count_plural", { count: deck.flashcard_count })}
+                        {`${deck.flashcard_count} ${deck.flashcard_count === 1 ? "card" : "cards"}`}
                       </p>
                     </div>
                     {selectedDeckId === deck.id && (
@@ -135,16 +133,16 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
-            {tRoot("common.cancel")}
+            Cancel
           </Button>
           <Button
             disabled={!selectedDeckId || pending}
             onClick={handleImport}
           >
             {pending ? (
-              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> {tRoot("common.creating")}</>
+              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Creating...</>
             ) : (
-              t("import_cards_button")
+              "Import Cards"
             )}
           </Button>
         </DialogFooter>

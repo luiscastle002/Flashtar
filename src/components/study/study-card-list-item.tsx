@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import type { StudyCard } from "@/types";
 import { cn } from "@/lib/utils";
 import { formatDueIn } from "@/lib/scheduling/sm2";
-import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 
 interface StudyCardListItemProps {
@@ -32,9 +31,6 @@ export const StudyCardListItem = memo(function StudyCardListItem({
   showCheckbox = false,
   id,
 }: StudyCardListItemProps) {
-  const t = useTranslations("study.card.state");
-  const tRoot = useTranslations();
-
   const lastClickTime = useRef(0);
   const wasCheckedBeforeClick = useRef(checked);
 
@@ -42,17 +38,17 @@ export const StudyCardListItem = memo(function StudyCardListItem({
   const isLongPress = useRef(false);
 
   const stateLabels: Record<string, { label: string; className: string }> = {
-    new:       { label: t("new"),       className: "bg-muted text-muted-foreground" },
-    learn:     { label: t("learn"),     className: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400" },
-    review:    { label: t("review"),    className: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400" },
-    suspended: { label: t("suspended"), className: "bg-muted text-muted-foreground line-through" },
-    buried:    { label: t("buried"),    className: "bg-muted text-muted-foreground" },
-    leech:     { label: t("leech"),     className: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400" },
+    new:       { label: "New",       className: "bg-muted text-muted-foreground" },
+    learn:     { label: "Learning",  className: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400" },
+    review:    { label: "Review",    className: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400" },
+    suspended: { label: "Suspended", className: "bg-muted text-muted-foreground line-through" },
+    buried:    { label: "Buried",    className: "bg-muted text-muted-foreground" },
+    leech:     { label: "Leech",     className: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400" },
   };
 
   const stateInfo = stateLabels[card.state] ?? stateLabels.new;
   const dueStr = card.state === "review" || card.state === "learn"
-    ? formatDueIn(new Date(card.due_at), tRoot)
+    ? formatDueIn(new Date(card.due_at))
     : null;
 
   // Single Click handles instant selection toggle

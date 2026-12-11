@@ -3,7 +3,6 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "./sidebar-provider";
-import { useTranslations } from "next-intl";
 
 interface SidebarToggleProps {
   className?: string;
@@ -11,7 +10,6 @@ interface SidebarToggleProps {
 
 export function SidebarToggle({ className }: SidebarToggleProps) {
   const { isCollapsed, toggleCollapsed } = useSidebar();
-  const t = useTranslations("navigation");
 
   return (
     <Button
@@ -19,8 +17,8 @@ export function SidebarToggle({ className }: SidebarToggleProps) {
       size="icon"
       onClick={toggleCollapsed}
       className={className}
-      aria-label={isCollapsed ? t("expand_sidebar") : t("collapse_sidebar")}
-      title={isCollapsed ? t("expand_sidebar") : t("collapse_sidebar")}
+      aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
     >
       {isCollapsed ? (
         <PanelLeftOpen className="h-4 w-4 text-muted-foreground" />

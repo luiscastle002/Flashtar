@@ -1,15 +1,31 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { X, Send, Sparkle } from "lucide-react";
 import { toast } from "sonner";
 import { submitFeedback } from "@/actions/feedback";
 import { cn } from "@/lib/utils";
 
+const TEXTAREA_PLACEHOLDERS = [
+  "Share your feedback",
+  "Any recommendation ?",
+  "How can I help you?",
+  "What should I absorb next?",
+  "Is there a bug I should devour?",
+  "Send your ideas into the void...",
+  "What feature are you wishing for?",
+  "How can we make your studies stellar?",
+];
+
+const COMPANION_ERRORS: Record<string, string> = {
+  "companion.error_not_authenticated": "You must be logged in to submit feedback.",
+  "companion.error_empty": "Please enter your message before sending.",
+  "companion.error_too_long": "Your message is too long (maximum 1000 characters).",
+  "companion.error_failed": "Failed to absorb feedback. Please try again.",
+};
+
 export function BlackHoleCompanion() {
-  const t = useTranslations("companion");
   const pathname = usePathname();
 
   // State Machines
@@ -110,18 +126,18 @@ export function BlackHoleCompanion() {
 
     const showBubble = () => {
       const generalPrompts = [
-        t("thought_general_1"),
-        t("thought_general_2"),
-        t("thought_general_3"),
+        "Help make Flashtar better.",
+        "Your feedback shapes future updates.",
+        "What would save you time?",
       ];
 
       let contextPrompt = "";
       if (pathname.includes("/study")) {
-        contextPrompt = t("prompt_study");
+        contextPrompt = "Is studying feeling smooth?";
       } else if (pathname.includes("/settings")) {
-        contextPrompt = t("prompt_settings");
+        contextPrompt = "Is something difficult to configure?";
       } else {
-        contextPrompt = t("prompt_dashboard");
+        contextPrompt = "What would you improve first?";
       }
 
       const pool = [contextPrompt, ...generalPrompts].filter(Boolean);
@@ -157,14 +173,10 @@ export function BlackHoleCompanion() {
       clearTimeout(bubbleTimeout);
       clearInterval(checkInterval);
     };
-  }, [isOpen, pathname, t]);
+  }, [isOpen, pathname]);
 
-  // Translate helper mapping sub-keys
-  const translateKey = (key: string) => {
-    if (key.startsWith("companion.")) {
-      return t(key.replace("companion.", "") as Parameters<typeof t>[0]);
-    }
-    return key;
+  const resolveErrorMessage = (msg: string) => {
+    return COMPANION_ERRORS[msg] ?? msg;
   };
 
   // Pointer Event Handlers for Dragging
@@ -223,11 +235,11 @@ export function BlackHoleCompanion() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!feedback.trim()) {
-      setError("companion.error_empty");
+      setError("Please enter your message before sending.");
       return;
     }
     if (feedback.length > 1000) {
-      setError("companion.error_too_long");
+      setError("Your message is too long (maximum 1000 characters).");
       return;
     }
 
@@ -251,9 +263,10 @@ export function BlackHoleCompanion() {
     setIsSubmitting(false);
 
     if (res.error) {
-      setError(res.error);
+      const errorMsg = resolveErrorMessage(res.error);
+      setError(errorMsg);
       setStatus("idle");
-      toast.error(translateKey(res.error));
+      toast.error(errorMsg);
     } else {
       setStatus("success");
       setFeedback("");
@@ -317,7 +330,7 @@ export function BlackHoleCompanion() {
       {isOpen && (
         <div
           role="dialog"
-          aria-label={t("title")}
+          aria-label="Black Hole Companion"
           className={cn(
             "absolute bottom-20 w-80 max-w-[calc(100vw-3rem)] rounded-2xl border border-white/10 bg-black/90 backdrop-blur-lg shadow-2xl p-4 transition-all duration-300 origin-bottom pointer-events-auto",
             status === "absorbing" ? "absorb-active" : "animate-in fade-in zoom-in-95 duration-200",
@@ -328,10 +341,10 @@ export function BlackHoleCompanion() {
             <div className="flex flex-col items-center text-center py-6 animate-in fade-in duration-300">
               <Sparkle className="w-8 h-8 text-indigo-400 fill-indigo-400/20 animate-pulse mb-3" />
               <h3 className="text-sm font-semibold text-white mb-1">
-                {t("success_msg_1")}
+                Thanks. I&apos;ll keep this safe.
               </h3>
               <p className="text-xs text-zinc-400">
-                {t("success_msg_2")}
+                Your idea has entered the universe.
               </p>
               <button
                 onClick={() => {
@@ -340,14 +353,14 @@ export function BlackHoleCompanion() {
                 }}
                 className="mt-5 text-xs text-zinc-400 hover:text-white underline transition-colors underline-offset-4 focus-visible:outline-none"
               >
-                {t("title")}
+                Black Hole Companion
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <div className="flex justify-between items-center border-b border-white/5 pb-2">
                 <span className="text-xs font-semibold text-zinc-300 tracking-wide">
-                  {t("title")}
+                  Black Hole Companion
                 </span>
                 <button
                   type="button"
@@ -362,14 +375,14 @@ export function BlackHoleCompanion() {
                 ref={textareaRef}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
-                placeholder={t(`textarea_placeholder_${placeholderIndex}` as Parameters<typeof t>[0])}
+                placeholder={TEXTAREA_PLACEHOLDERS[placeholderIndex - 1] ?? TEXTAREA_PLACEHOLDERS[0]}
                 disabled={isSubmitting}
                 className="w-full min-h-[90px] max-h-[160px] p-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-100 text-xs placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all resize-y"
               />
 
               {error && (
                 <div className="text-[11px] text-rose-400 leading-tight">
-                  {translateKey(error)}
+                  {resolveErrorMessage(error)}
                 </div>
               )}
 
@@ -381,12 +394,12 @@ export function BlackHoleCompanion() {
                 {isSubmitting ? (
                   <>
                     <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin mr-1" />
-                    {t("button_sending")}
+                    Absorbing...
                   </>
                 ) : (
                   <>
                     <Send className="w-3 h-3" />
-                    {t("button_send")}
+                    Send
                   </>
                 )}
               </button>

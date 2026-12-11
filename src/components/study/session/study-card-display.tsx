@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Flag, Volume2 } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { updateStudyCard } from "@/actions/imports";
@@ -44,6 +43,15 @@ function getAudioUrl(audio: CardAudio, cardUpdatedAt: string): string {
   return `/api/integrations/google/audio/${fileId}?v=${cacheBuster}`;
 }
 
+const CARD_STATE_LABELS: Record<string, string> = {
+  new: "New",
+  learn: "Learning",
+  review: "Review",
+  suspended: "Suspended",
+  buried: "Buried",
+  leech: "Leech",
+};
+
 export function StudyCardDisplay({
   card,
   isFlipped,
@@ -53,8 +61,6 @@ export function StudyCardDisplay({
   isCourse = false,
 }: StudyCardDisplayProps) {
   const [flagged, setFlagged] = useState(card.is_flagged);
-  const t = useTranslations("study.session");
-  const tCard = useTranslations("study.card");
 
   // Sync state when card changes
   useEffect(() => {
@@ -326,9 +332,9 @@ export function StudyCardDisplay({
                 </div>
                 <div className="flex items-center justify-between px-5 py-3 border-t text-xs text-muted-foreground">
                   <Badge variant="outline" className="capitalize text-xs">
-                    {tCard(`state.${card.state}` as Parameters<typeof tCard>[0])}
+                    {CARD_STATE_LABELS[card.state] ?? card.state}
                   </Badge>
-                  <span className="opacity-60">{t("reveal_hint")}</span>
+                  <span className="opacity-60">Click or press Space to reveal</span>
                 </div>
               </>
             )}
@@ -409,7 +415,7 @@ export function StudyCardDisplay({
                     type="button"
                   >
                     <Flag className={cn("h-3 w-3 mr-1", flagged && "fill-amber-500")} />
-                    {flagged ? t("flagged") : t("flag")}
+                    {flagged ? "Flagged" : "Flag"}
                   </Button>
                 </div>
               </>

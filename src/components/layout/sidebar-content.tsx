@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Shield } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { navigationItems } from "@/config/navigation";
 import { useSidebar } from "./sidebar-provider";
@@ -23,7 +22,6 @@ export function SidebarContent({
   forceExpanded = false,
   onItemClick,
 }: SidebarContentProps) {
-  const t = useTranslations("navigation");
   const pathname = usePathname();
   const { isCollapsed } = useSidebar();
 
@@ -31,7 +29,7 @@ export function SidebarContent({
 
   const renderLink = (
     href: string,
-    labelKey: string,
+    label: string,
     icon: React.ComponentType<{ className?: string }>,
     key: string
   ) => {
@@ -59,7 +57,7 @@ export function SidebarContent({
           <Icon className="h-4 w-4 shrink-0" />
           {!showCollapsed && (
             <span className="truncate font-display text-sm font-medium">
-              {t(labelKey)}
+              {label}
             </span>
           )}
         </div>
@@ -82,7 +80,7 @@ export function SidebarContent({
             <div className="relative w-full">{linkEl}</div>
           </TooltipTrigger>
           <TooltipContent side="right" className="flex items-center gap-2">
-            {t(labelKey)}
+            {label}
             {hasBadge && (
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500/20 text-red-300 px-1 text-[9px] font-bold">
                 {badgeCount}
@@ -99,12 +97,12 @@ export function SidebarContent({
   return (
     <div className="space-y-1 w-full">
       {navigationItems.map((item) =>
-        renderLink(item.href, item.key, item.icon, item.key)
+        renderLink(item.href, item.label, item.icon, item.key)
       )}
       
       {profile?.is_admin && (
         <>
-          {renderLink("/admin", "admin", Shield, "admin")}
+          {renderLink("/admin", "Admin", Shield, "admin")}
         </>
       )}
     </div>

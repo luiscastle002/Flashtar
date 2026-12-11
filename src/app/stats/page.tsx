@@ -7,14 +7,10 @@ import { StatsHeader } from "@/components/stats/stats-header";
 import { StatsDeckSelector } from "@/components/stats/stats-deck-selector";
 import { StudyCalendar } from "@/components/stats/study-calendar";
 import { FutureDueChart } from "@/components/stats/future-due-chart";
-import { getTranslations } from "next-intl/server";
 
-export async function generateMetadata() {
-  const t = await getTranslations("stats");
-  return {
-    title: `${t("title")} — Flashtar`,
-  };
-}
+export const metadata = {
+  title: "Study Statistics — Flashtar",
+};
 
 export default async function StatsGlobalPage() {
   const [profile, decks] = await Promise.all([

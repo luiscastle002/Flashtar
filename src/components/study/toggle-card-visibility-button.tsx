@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useTransition } from "react";
-import { useTranslations } from "next-intl";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { updateDeckSettings } from "@/actions/study-decks";
@@ -16,7 +15,6 @@ export function ToggleCardVisibilityButton({
   deckId,
   currentVisible,
 }: ToggleCardVisibilityButtonProps) {
-  const t = useTranslations("study.deck_view");
   const [isPending, startTransition] = useTransition();
 
   const handleToggle = () => {
@@ -45,7 +43,7 @@ export function ToggleCardVisibilityButton({
       ) : (
         <Eye className="h-4 w-4" />
       )}
-      {currentVisible ? t("hide_cards") : t("show_cards")}
+      {currentVisible ? "Hide Cards" : "Show Cards"}
     </Button>
   );
 }

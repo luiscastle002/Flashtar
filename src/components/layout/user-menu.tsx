@@ -15,14 +15,12 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import type { Profile } from "@/types";
 import { getProfileAvatarDisplayUrl } from "@/lib/utils/image";
-import { useTranslations } from "next-intl";
 
 interface UserMenuProps {
   profile?: Profile | null;
 }
 
 export function UserMenu({ profile }: UserMenuProps) {
-  const t = useTranslations("navigation");
   const router = useRouter();
 
   const initials = profile?.full_name
@@ -48,7 +46,7 @@ export function UserMenu({ profile }: UserMenuProps) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <div className="flex flex-col space-y-1 p-2">
-          <p className="text-sm font-medium leading-none truncate">{profile?.full_name ?? t("user_fallback")}</p>
+          <p className="text-sm font-medium leading-none truncate">{profile?.full_name ?? "User"}</p>
           <p className="text-xs leading-none text-muted-foreground truncate">{profile?.email}</p>
         </div>
         <DropdownMenuSeparator />
@@ -56,7 +54,7 @@ export function UserMenu({ profile }: UserMenuProps) {
         <DropdownMenuItem asChild className="cursor-pointer">
           <Link href="/settings" className="flex w-full items-center">
             <Settings className="h-4 w-4 mr-2 text-muted-foreground" />
-            <span>{t("settings")}</span>
+            <span>Settings</span>
           </Link>
         </DropdownMenuItem>
         
@@ -64,7 +62,7 @@ export function UserMenu({ profile }: UserMenuProps) {
         
         <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer text-destructive focus:text-destructive">
           <LogOut className="h-4 w-4 mr-2" />
-          <span>{t("sign_out")}</span>
+          <span>Sign out</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useTransition } from "react";
-import { useTranslations } from "next-intl";
 import { Volume2, VolumeX, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { updateDeckSettings } from "@/actions/study-decks";
@@ -18,7 +17,6 @@ export function ToggleAutoAudioButton({
   autoplayAudioFront,
   autoplayAudioBack,
 }: ToggleAutoAudioButtonProps) {
-  const t = useTranslations("study.deck_view");
   const [isPending, startTransition] = useTransition();
 
   const currentEnabled = autoplayAudioFront && autoplayAudioBack;
@@ -54,7 +52,7 @@ export function ToggleAutoAudioButton({
       ) : (
         <VolumeX className="h-4 w-4" />
       )}
-      {currentEnabled ? t("auto_audio_on") : t("auto_audio_off")}
+      {currentEnabled ? "Auto Audio: ON" : "Auto Audio: OFF"}
     </Button>
   );
 }

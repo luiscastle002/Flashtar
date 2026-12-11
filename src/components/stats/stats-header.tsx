@@ -1,6 +1,5 @@
 import { BarChart3, Flame, Clock, Brain } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { getTranslations } from "next-intl/server";
 import { StreakStats, SummaryStats } from "@/actions/stats";
 import { formatStatTime } from "@/lib/utils/stats-format";
 
@@ -10,9 +9,7 @@ interface StatsHeaderProps {
   deckName?: string | null;
 }
 
-export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
-  const t = await getTranslations("stats");
-
+export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
   const timeString = formatStatTime(summary.totalTimeMs);
 
   return (
@@ -21,9 +18,9 @@ export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProp
       <div>
         <h1 className="text-2xl md:text-3xl font-semibold font-display tracking-tight flex items-center gap-3">
           <BarChart3 className="h-7 w-7 text-primary" />
-          {deckName ? deckName : t("global_stats")}
+          {deckName ? deckName : "Global Statistics"}
         </h1>
-        <p className="text-muted-foreground mt-1">{t("title")}</p>
+        <p className="text-muted-foreground mt-1">Study Statistics</p>
       </div>
 
       {/* Summary Cards Grid */}
@@ -35,7 +32,7 @@ export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProp
               <Brain className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">{t("total_studied")}</p>
+              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">Total Studied</p>
               <h3 className="text-lg md:text-xl font-semibold font-display tracking-tight mt-0.5 tabular-nums">
                 {summary.totalStudied}
               </h3>
@@ -50,7 +47,7 @@ export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProp
               <Clock className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">{t("total_time")}</p>
+              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">Total Study Time</p>
               <h3 className="text-lg md:text-xl font-semibold font-display tracking-tight mt-0.5 tabular-nums">
                 {timeString}
               </h3>
@@ -65,7 +62,7 @@ export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProp
               <Brain className="h-5 w-5 text-blue-500" />
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">{t("retention")}</p>
+              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">Average Retention</p>
               <h3 className="text-lg md:text-xl font-semibold font-display tracking-tight mt-0.5 tabular-nums">
                 {summary.averageRetention}%
               </h3>
@@ -80,12 +77,12 @@ export async function StatsHeader({ summary, streak, deckName }: StatsHeaderProp
               <Flame className="h-5 w-5 animate-pulse" />
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">{t("streaks")}</p>
+              <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">Streaks</p>
               <h3 className="text-lg md:text-xl font-semibold font-display tracking-tight mt-0.5 tabular-nums">
-                {t("streak_days", { count: streak.currentStreak })}
+                {`${streak.currentStreak} ${streak.currentStreak === 1 ? "day" : "days"}`}
               </h3>
               <p className="text-[9px] text-muted-foreground/80 font-display uppercase tracking-wider font-semibold mt-0.5">
-                {t("longest_streak")}: {t("streak_days", { count: streak.longestStreak })}
+                {`Longest Streak: ${streak.longestStreak} ${streak.longestStreak === 1 ? "day" : "days"}`}
               </p>
             </div>
           </CardContent>

@@ -7,7 +7,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "./sidebar-provider";
 import { SidebarContent } from "./sidebar-content";
-import { useTranslations } from "next-intl";
 import type { Profile } from "@/types";
 
 interface MobileSidebarProps {
@@ -16,7 +15,6 @@ interface MobileSidebarProps {
 }
 
 export function MobileSidebar({ profile, dueCount }: MobileSidebarProps) {
-  const t = useTranslations("navigation");
   const pathname = usePathname();
   const { isMobileOpen, setMobileOpen } = useSidebar();
 
@@ -32,7 +30,7 @@ export function MobileSidebar({ profile, dueCount }: MobileSidebarProps) {
         size="icon"
         className="md:hidden mr-2 focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => setMobileOpen(true)}
-        aria-label={t("open_navigation")}
+        aria-label="Open navigation menu"
       >
         <Menu className="h-5 w-5" />
       </Button>

@@ -9,7 +9,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { StudyCardListItem } from "./study-card-list-item";
@@ -76,8 +75,6 @@ export function StudyCardListManager({
   const searchParams = useSearchParams();
   const searchParamsRef = React.useRef(searchParams);
   searchParamsRef.current = searchParams;
-  const t = useTranslations("study.card_manager");
-  const tCommon = useTranslations("common");
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
@@ -361,12 +358,12 @@ export function StudyCardListManager({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(t("bulk_actions.toast_delete_success", { count: ids.length }));
+        toast.success(`Successfully deleted ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
         setSelectedIds(new Set());
         router.refresh();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsMutating(false);
       setConfirmDeleteOpen(false);
@@ -381,12 +378,12 @@ export function StudyCardListManager({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(t("bulk_actions.toast_suspend_success", { count: ids.length }));
+        toast.success(`Successfully suspended ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
         setSelectedIds(new Set());
         router.refresh();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsMutating(false);
       setConfirmSuspendOpen(false);
@@ -401,12 +398,12 @@ export function StudyCardListManager({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(t("bulk_actions.toast_unsuspend_success", { count: ids.length }));
+        toast.success(`Successfully unsuspended ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
         setSelectedIds(new Set());
         router.refresh();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsMutating(false);
       setConfirmUnsuspendOpen(false);
@@ -476,7 +473,7 @@ export function StudyCardListManager({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(t("bulk_actions.toast_edit_success", { count: ids.length }));
+        toast.success(`Successfully updated ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
         if (!editingCard) {
           setSelectedIds(new Set());
         }
@@ -484,7 +481,7 @@ export function StudyCardListManager({
         router.refresh();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsMutating(false);
       setEditOpen(false);
@@ -539,7 +536,7 @@ export function StudyCardListManager({
         <div className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder={t("search_placeholder")}
+            placeholder="Search cards..."
             className="pl-9 h-10 bg-background"
             value={searchVal}
             onChange={(e) => setSearchVal(e.target.value)}
@@ -554,21 +551,21 @@ export function StudyCardListManager({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("filter_show_all")}</SelectItem>
-              <SelectItem value="suspended_only">{t("filter_suspended_only")}</SelectItem>
+              <SelectItem value="all">Show All Cards</SelectItem>
+              <SelectItem value="suspended_only">Suspended Only</SelectItem>
             </SelectContent>
           </Select>
 
           {/* Sort selector */}
           <Select value={currentSort} onValueChange={handleSortChange}>
             <SelectTrigger className="w-[180px] h-10 bg-background">
-              <SelectValue placeholder={t("sort_label")} />
+              <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="created_desc">{t("sort_created_desc")}</SelectItem>
-              <SelectItem value="created_asc">{t("sort_created_asc")}</SelectItem>
-              <SelectItem value="name_asc">{t("sort_name_asc")}</SelectItem>
-              <SelectItem value="name_desc">{t("sort_name_desc")}</SelectItem>
+              <SelectItem value="created_desc">Date Created (Newest)</SelectItem>
+              <SelectItem value="created_asc">Date Created (Oldest)</SelectItem>
+              <SelectItem value="name_asc">Name (A-Z)</SelectItem>
+              <SelectItem value="name_desc">Name (Z-A)</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -580,7 +577,7 @@ export function StudyCardListManager({
           <div className="flex items-center gap-3">
             <ShieldAlert className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span className="text-sm font-medium text-indigo-800 dark:text-indigo-300">
-              {t("bulk_actions.selected_plural", { count: selectedIds.size })}
+              {`${selectedIds.size} ${selectedIds.size === 1 ? "card selected" : "cards selected"}`}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -592,7 +589,7 @@ export function StudyCardListManager({
               disabled={isMutating}
             >
               <Pencil className="h-3.5 w-3.5 mr-1" />
-              {t("bulk_actions.edit_button")}
+              Edit
             </Button>
             {currentSuspended === "suspended_only" ? (
               <Button
@@ -603,7 +600,7 @@ export function StudyCardListManager({
                 disabled={isMutating}
               >
                 <Play className="h-3.5 w-3.5 mr-1" />
-                {t("bulk_actions.unsuspend_button")}
+                Unsuspend
               </Button>
             ) : (
               <Button
@@ -614,7 +611,7 @@ export function StudyCardListManager({
                 disabled={isMutating}
               >
                 <Ban className="h-3.5 w-3.5 mr-1" />
-                {t("bulk_actions.suspend_button")}
+                Suspend
               </Button>
             )}
             <Button
@@ -625,7 +622,7 @@ export function StudyCardListManager({
               disabled={isMutating}
             >
               <Trash2 className="h-3.5 w-3.5 mr-1" />
-              {t("bulk_actions.delete_button")}
+              Delete
             </Button>
           </div>
         </div>
@@ -647,7 +644,7 @@ export function StudyCardListManager({
             />
           </div>
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            {t("card_content_header", { defaultValue: "Card Content" })}
+            Card Content
           </span>
         </div>
 
@@ -656,10 +653,10 @@ export function StudyCardListManager({
             {isPending ? (
               <div className="flex items-center justify-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                <span>{tCommon("loading")}</span>
+                <span>Loading...</span>
               </div>
             ) : (
-              tCommon("no_data")
+              "No data available."
             )}
           </div>
         ) : (
@@ -683,9 +680,7 @@ export function StudyCardListManager({
       {totalCount > 100 && (
         <div className="flex items-center justify-between gap-4 py-2">
           <span className="text-sm text-muted-foreground">
-            {useKeyset
-              ? t("pagination.info", { page: currentPage, totalPages: Math.ceil(totalCount / 100) })
-              : t("pagination.info", { page: currentPage, totalPages })}
+            {`Page ${currentPage} of ${useKeyset ? Math.ceil(totalCount / 100) : totalPages}`}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -695,7 +690,7 @@ export function StudyCardListManager({
               disabled={prevDisabled || isPending}
             >
               <ChevronLeft className="h-4 w-4 mr-1" />
-              {t("pagination.prev")}
+              Previous
             </Button>
             <Button
               variant="outline"
@@ -703,7 +698,7 @@ export function StudyCardListManager({
               onClick={handlePageNext}
               disabled={nextDisabled || isPending}
             >
-              {t("pagination.next")}
+              Next
               <ChevronRight className="h-4 w-4 ml-1" />
             </Button>
           </div>
@@ -714,18 +709,18 @@ export function StudyCardListManager({
       <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("bulk_actions.delete_confirm_title")}</DialogTitle>
+            <DialogTitle>Delete selected cards?</DialogTitle>
             <DialogDescription>
-              {t("bulk_actions.delete_confirm_desc", { count: selectedIds.size })}
+              {`Are you sure you want to permanently delete ${selectedIds.size} selected ${selectedIds.size === 1 ? "card" : "cards"}? This action is irreversible.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDeleteOpen(false)} disabled={isMutating}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button variant="destructive" onClick={executeBulkDelete} disabled={isMutating}>
               {isMutating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {tCommon("delete")}
+              Delete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -735,18 +730,18 @@ export function StudyCardListManager({
       <Dialog open={confirmSuspendOpen} onOpenChange={setConfirmSuspendOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("bulk_actions.suspend_confirm_title")}</DialogTitle>
+            <DialogTitle>Suspend selected cards?</DialogTitle>
             <DialogDescription>
-              {t("bulk_actions.suspend_confirm_desc", { count: selectedIds.size })}
+              {`Are you sure you want to suspend ${selectedIds.size} selected ${selectedIds.size === 1 ? "card" : "cards"}? They will be excluded from all study sessions.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmSuspendOpen(false)} disabled={isMutating}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button onClick={executeBulkSuspend} disabled={isMutating}>
               {isMutating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {t("bulk_actions.suspend_button")}
+              Suspend
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -756,18 +751,18 @@ export function StudyCardListManager({
       <Dialog open={confirmUnsuspendOpen} onOpenChange={setConfirmUnsuspendOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("bulk_actions.unsuspend_confirm_title")}</DialogTitle>
+            <DialogTitle>Unsuspend selected cards?</DialogTitle>
             <DialogDescription>
-              {t("bulk_actions.unsuspend_confirm_desc", { count: selectedIds.size })}
+              {`Are you sure you want to unsuspend ${selectedIds.size} selected ${selectedIds.size === 1 ? "card" : "cards"}? They will return to their previous study states.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmUnsuspendOpen(false)} disabled={isMutating}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button onClick={executeBulkUnsuspend} disabled={isMutating}>
               {isMutating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {t("bulk_actions.unsuspend_button")}
+              Unsuspend
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -783,10 +778,10 @@ export function StudyCardListManager({
         <DialogContent onInteractOutside={(e) => e.preventDefault()} className="max-h-[90vh] overflow-y-auto md:max-w-2xl w-full flex flex-col scrollbar-thin">
           <DialogHeader className="shrink-0">
             <DialogTitle>
-              {editingCard ? t("bulk_actions.edit_title_single") : t("bulk_actions.edit_title_plural")}
+              {editingCard ? "Edit Card" : "Bulk Edit Cards"}
             </DialogTitle>
             <DialogDescription>
-              {editingCard ? t("bulk_actions.edit_desc_single") : t("bulk_actions.edit_desc_plural", { count: selectedIds.size })}
+              {editingCard ? "Modify the content and tags of this card." : `Apply tag and flag modifications to ${selectedIds.size} selected cards.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -794,7 +789,7 @@ export function StudyCardListManager({
             // Single Edit fields
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <Label htmlFor="front">{tCommon("edit_modal_front", { defaultValue: "Front text" })}</Label>
+                <Label htmlFor="front">Front text</Label>
                 <RichTextEditor
                   content={editFront}
                   onChange={setEditFront}
@@ -815,7 +810,7 @@ export function StudyCardListManager({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="back">{tCommon("edit_modal_back", { defaultValue: "Back text" })}</Label>
+                <Label htmlFor="back">Back text</Label>
                 <RichTextEditor
                   content={editBack}
                   onChange={setEditBack}
@@ -836,7 +831,7 @@ export function StudyCardListManager({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tags">{tCommon("tags", { defaultValue: "Tags (comma-separated)" })}</Label>
+                <Label htmlFor="tags">Tags (comma-separated)</Label>
                 <Input
                   id="tags"
                   value={editTags}
@@ -849,7 +844,7 @@ export function StudyCardListManager({
             // Bulk Edit fields
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <Label htmlFor="bulkAddTags">{t("bulk_actions.edit_add_tags")}</Label>
+                <Label htmlFor="bulkAddTags">Add Tags (comma-separated)</Label>
                 <Input
                   id="bulkAddTags"
                   value={bulkAddTags}
@@ -858,7 +853,7 @@ export function StudyCardListManager({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bulkRemoveTags">{t("bulk_actions.edit_remove_tags")}</Label>
+                <Label htmlFor="bulkRemoveTags">Remove Tags (comma-separated)</Label>
                 <Input
                   id="bulkRemoveTags"
                   value={bulkRemoveTags}
@@ -867,15 +862,15 @@ export function StudyCardListManager({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bulkFlag">{t("bulk_actions.edit_flag_action")}</Label>
+                <Label htmlFor="bulkFlag">Flag Status</Label>
                 <Select value={bulkFlagAction} onValueChange={(val: string) => setBulkFlagAction(val as "no_change" | "flag" | "unflag")}>
                   <SelectTrigger id="bulkFlag" className="bg-background">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="no_change">{t("bulk_actions.flag_no_change")}</SelectItem>
-                    <SelectItem value="flag">{t("bulk_actions.flag_add")}</SelectItem>
-                    <SelectItem value="unflag">{t("bulk_actions.flag_remove")}</SelectItem>
+                    <SelectItem value="no_change">Keep unchanged</SelectItem>
+                    <SelectItem value="flag">Flag all selected</SelectItem>
+                    <SelectItem value="unflag">Unflag all selected</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -884,11 +879,11 @@ export function StudyCardListManager({
 
           <DialogFooter className="shrink-0 pt-2">
             <Button variant="outline" onClick={() => setEditOpen(false)} disabled={isMutating}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button onClick={executeBulkUpdate} disabled={isMutating || (!!editingCard && !editFront.trim())}>
               {isMutating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {tCommon("save")}
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

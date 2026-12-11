@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { getProfileAvatarUrl } from "@/lib/utils/image";
-import type { Locale } from "@/lib/i18n/config";
 
 /**
  * Extracts Google avatar URL from user metadata
@@ -92,31 +91,6 @@ export async function resetToGoogleAvatar() {
       avatar_type: "google",
       custom_avatar_path: null,
       avatar_url: googleAvatarUrl,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id)
-    .select()
-    .single();
-
-  if (error) return { error: error.message };
-
-  revalidatePath("/settings");
-  revalidatePath("/dashboard");
-  return { success: true, data };
-}
-
-/**
- * Updates the user's preferred language in the profile
- */
-export async function updatePreferredLanguage(language: Locale) {
-  const user = await getCurrentUser();
-  if (!user) return { error: "errors.auth.not_authenticated" };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .update({
-      preferred_language: language,
       updated_at: new Date().toISOString(),
     })
     .eq("id", user.id)

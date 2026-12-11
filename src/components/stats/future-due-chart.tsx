@@ -1,19 +1,36 @@
 "use client";
 
 import * as React from "react";
-import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FutureDueBucket } from "@/actions/stats";
 import { StatsTooltip } from "@/components/stats/stats-tooltip";
-import { formatCardsDue } from "@/lib/utils/stats-format";
 import { useChartLabelStrategy } from "@/hooks/use-chart-label-strategy";
+
+const DUE_BUCKETS: Record<string, string> = {
+  today: "Today",
+  tomorrow: "Tomorrow",
+  "2_days": "2 Days",
+  "3_days": "3 Days",
+  "4_7_days": "4-7 Days",
+  "8_30_days": "8-30 Days",
+  "30_plus_days": "30+ Days",
+};
+
+const DUE_BUCKETS_SHORT: Record<string, string> = {
+  today: "Today",
+  tomorrow: "Tmrw",
+  "2_days": "2d",
+  "3_days": "3d",
+  "4_7_days": "4-7d",
+  "8_30_days": "8-30d",
+  "30_plus_days": "30d+",
+};
 
 interface FutureDueChartProps {
   data: FutureDueBucket[];
 }
 
 export function FutureDueChart({ data }: FutureDueChartProps) {
-  const t = useTranslations("stats");
   const { containerRef, isNarrow } = useChartLabelStrategy({ threshold: 480 });
 
   const [tooltip, setTooltip] = React.useState<{
@@ -47,7 +64,7 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
   ) => {
     setTooltip({
       targetElement: e.currentTarget,
-      content: `${formatCardsDue(count, t)} (${label})`,
+      content: `${count} ${count === 1 ? "card" : "cards"} due (${label})`,
       visible: true,
     });
   };
@@ -60,7 +77,7 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
     <Card className="bg-background/40 backdrop-blur-md border-muted/30 relative">
       <CardHeader>
         <CardTitle className="text-lg font-bold flex items-center gap-2">
-          {t("future_due")}
+          Future Due
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -102,8 +119,10 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
               const x = paddingLeft + gap + idx * (barWidth + gap);
               const y = paddingTop + chartHeight - barHeight;
               
-              const fullLabel = t(`due_buckets.${item.bucket}`);
-              const xAxisLabel = isNarrow ? t(`due_buckets_short.${item.bucket}`) : fullLabel;
+              const fullLabel = DUE_BUCKETS[item.bucket] ?? item.bucket;
+              const xAxisLabel = isNarrow
+                ? (DUE_BUCKETS_SHORT[item.bucket] ?? fullLabel)
+                : fullLabel;
 
               return (
                 <g key={idx}>

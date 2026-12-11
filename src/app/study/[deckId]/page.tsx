@@ -17,7 +17,7 @@ import { ToggleAutoAudioButton } from "@/components/study/toggle-auto-audio-butt
 import { RelativeTimeFormatter } from "@/components/study/relative-time-formatter";
 import type { DeckStudySettings, StudyCard } from "@/types";
 import { getDeckIconUrl } from "@/lib/utils/image";
-import { getTranslations, getFormatter } from "next-intl/server";
+import { formatDate, pluralize } from "@/lib/utils";
 import { CountryFlag } from "@/components/shared/country-flag";
 
 
@@ -36,9 +36,8 @@ interface StudyDeckPageProps {
 export async function generateMetadata({ params }: StudyDeckPageProps) {
   const { deckId } = await params;
   const deckData = await getStudyDeckWithSettings(deckId);
-  const t = await getTranslations("study");
   return {
-    title: `${deckData?.name ?? t("title")} — Flashtar`,
+    title: `${deckData?.name ?? "Study Decks"} — Flashtar`,
   };
 }
 
@@ -48,13 +47,10 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [profile, deckData, dueCounts, t, tCard, format] = await Promise.all([
+  const [profile, deckData, dueCounts] = await Promise.all([
     getProfile(),
     getStudyDeckWithSettings(deckId),
     getDeckDueCounts(deckId),
-    getTranslations("study"),
-    getTranslations("study.card"),
-    getFormatter(),
   ]);
 
   if (!deckData) notFound();
@@ -111,11 +107,7 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
 
   const customIconUrl = getDeckIconUrl(deck.custom_icon_path);
 
-  const formattedCreationDate = format.dateTime(new Date(deck.created_at), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const formattedCreationDate = formatDate(deck.created_at);
 
   return (
     <DashboardShell currentPath="/study" profile={profile}>
@@ -138,18 +130,18 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
             )}
             <div className="flex flex-col gap-1 mt-3">
               <div className="flex items-center gap-3 flex-wrap">
-                <Badge variant="outline">{t("deck_view.total_cards_plural", { count: totalCards })}</Badge>
-                {newCount > 0 && <Badge variant="secondary">{tCard("new_count", { count: newCount })}</Badge>}
-                {learnCount > 0 && <Badge className="bg-orange-500/10 text-orange-600 border-orange-200">{t("deck_view.learning_count", { count: learnCount })}</Badge>}
-                {reviewCount > 0 && <Badge className="bg-blue-500/10 text-blue-600 border-blue-200">{t("deck_view.review_count", { count: reviewCount })}</Badge>}
+                <Badge variant="outline">{totalCards} total {pluralize(totalCards, "card")}</Badge>
+                {newCount > 0 && <Badge variant="secondary">{newCount} new</Badge>}
+                {learnCount > 0 && <Badge className="bg-orange-500/10 text-orange-600 border-orange-200">{learnCount} learning</Badge>}
+                {reviewCount > 0 && <Badge className="bg-blue-500/10 text-blue-600 border-blue-200">{reviewCount} review</Badge>}
               </div>
               <div className="text-xs text-muted-foreground flex items-center gap-2 mt-2 flex-wrap">
-                <span>{t("deck_view.created_at", { date: formattedCreationDate })}</span>
+                <span>Created {formattedCreationDate}</span>
                 <span>•</span>
                 {deck.last_studied_at ? (
                   <RelativeTimeFormatter date={deck.last_studied_at} />
                 ) : (
-                  <span>{t("deck_view.never_studied")}</span>
+                  <span>Never studied</span>
                 )}
               </div>
             </div>
@@ -174,12 +166,12 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
               {totalDue > 0 ? (
                 <Link href={`/study/${deckId}/session`}>
                   <Play className="h-4 w-4 mr-1.5" />
-                  {t("deck_view.study_now", { count: totalDue })}
+                  Study Now ({totalDue})
                 </Link>
               ) : (
                 <>
                   <Play className="h-4 w-4 mr-1.5" />
-                  {t("deck_view.nothing_due")}
+                  Nothing due
                 </>
               )}
             </Button>
@@ -195,7 +187,7 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
 
         {/* Cards list */}
         <div className="space-y-2">
-          <h2 className="font-semibold">{t("deck_view.cards_title")}</h2>
+          <h2 className="font-semibold">Cards</h2>
           {showCardPreview ? (
             <StudyCardListManager
               initialCards={cards}
@@ -209,8 +201,8 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
             <div className="flex flex-col items-center justify-center border border-dashed rounded-lg p-12 bg-muted/10 text-center space-y-4">
               <div className="text-3xl">🔒</div>
               <div className="space-y-1">
-                <h3 className="font-semibold text-lg">{t("deck_view.cards_hidden_title")}</h3>
-                <p className="text-sm text-muted-foreground max-w-xs">{t("deck_view.cards_hidden_desc")}</p>
+                <h3 className="font-semibold text-lg">🔒 Cards are hidden</h3>
+                <p className="text-sm text-muted-foreground max-w-xs">Study this deck to reveal its content.</p>
               </div>
               <div className="pt-2">
                 <ToggleCardVisibilityButton deckId={deckId} currentVisible={showCardPreview} />

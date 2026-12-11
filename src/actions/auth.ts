@@ -4,8 +4,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
-import { cookies } from "next/headers";
-import { locales, defaultLocale, type Locale } from "@/lib/i18n/config";
 
 const authSchema = z.object({
   email: z.string().email(),
@@ -22,22 +20,12 @@ export async function signUp(formData: FormData) {
     return { error: "errors.auth.invalid_email_password" };
   }
 
-  // Get current locale cookie during signup
-  const cookieStore = await cookies();
-  const localeCookie = cookieStore.get("NEXT_LOCALE")?.value || defaultLocale;
-  const finalLocale = (locales as readonly string[]).includes(localeCookie)
-    ? (localeCookie as Locale)
-    : defaultLocale;
-
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
       emailRedirectTo: `${env.NEXT_PUBLIC_APP_URL}/auth/callback`,
-      data: {
-        preferred_language: finalLocale,
-      },
     },
   });
 
@@ -59,30 +47,6 @@ export async function signIn(formData: FormData) {
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) return { error: error.message };
-
-  // Fetch the profile upon successful login to get preferred_language
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("preferred_language")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.preferred_language) {
-      const finalLocale = (locales as readonly string[]).includes(profile.preferred_language)
-        ? (profile.preferred_language as Locale)
-        : defaultLocale;
-
-      // Set NEXT_LOCALE cookie with path, max-age, and SameSite configuration
-      const cookieStore = await cookies();
-      cookieStore.set("NEXT_LOCALE", finalLocale, {
-        path: "/",
-        maxAge: 31536000,
-        sameSite: "lax",
-      });
-    }
-  }
 
   redirect("/dashboard");
 }

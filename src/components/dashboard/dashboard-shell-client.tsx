@@ -6,13 +6,11 @@ import { Sparkles } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { SpaceBackground } from "@/components/shared/space-background";
 import { BlackHoleCompanion } from "@/components/shared/black-hole-companion";
-import { LanguageSelector } from "@/components/shared/language-selector";
 import { SidebarProvider } from "@/components/layout/sidebar-provider";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { UserMenu } from "@/components/layout/user-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import type { Profile } from "@/types";
 
@@ -51,19 +49,8 @@ function DashboardShellInner({
   profile?: Profile | null;
   currentPath: string;
 }) {
-  const locale = useLocale();
   const router = useRouter();
   const [dueCount, setDueCount] = React.useState<number | null>(null);
-
-  // Synchronize database preferred language to NEXT_LOCALE cookie if they differ
-  React.useEffect(() => {
-    if (!profile) return;
-    const dbLang = profile.preferred_language || "en";
-    if (dbLang !== locale) {
-      document.cookie = `NEXT_LOCALE=${dbLang}; path=/; max-age=31536000; SameSite=Lax`;
-      router.refresh();
-    }
-  }, [profile, locale, router]);
 
   // Synchronize browser timezone to USER_TIMEZONE cookie
   React.useEffect(() => {
@@ -122,7 +109,6 @@ function DashboardShellInner({
             </div>
             
             <div className="flex items-center gap-2 ml-auto">
-              <LanguageSelector />
               <ThemeToggle />
               <UserMenu profile={profile} />
             </div>

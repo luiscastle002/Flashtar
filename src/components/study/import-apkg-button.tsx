@@ -15,8 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { importFromApkg } from "@/actions/imports";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 import type { ParsedApkgCard } from "@/lib/import/apkg-reader";
 import { createClient } from "@/lib/supabase/client";
 
@@ -28,8 +27,6 @@ type ParseStage = "idle" | "extracting" | "parsing" | "processing" | "ready" | "
 
 export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
   const router = useRouter();
-  const t = useTranslations("study.apkg");
-  const tRoot = useTranslations();
 
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -60,7 +57,7 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
 
   async function processFile(file: File) {
     if (!file.name.toLowerCase().endsWith(".apkg")) {
-      setParseError(t("unsupported_format"));
+      setParseError("Only .apkg files are supported.");
       return;
     }
     setFileName(file.name);
@@ -92,25 +89,25 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
       if (err instanceof ApkgError) {
         switch (err.code) {
           case "INVALID_FORMAT":
-            setParseError(t("invalid_apkg"));
+            setParseError("This file is not a valid Anki package.");
             break;
           case "TOO_LARGE":
-            setParseError(tRoot("errors.imports.apkg_too_large"));
+            setParseError("APKG file exceeds maximum size.");
             break;
           case "NO_DATABASE":
-            setParseError(tRoot("errors.imports.apkg_no_database"));
+            setParseError("No Anki database found in file.");
             break;
           case "INVALID_APKG_DATABASE":
-            setParseError(tRoot("errors.imports.apkg_invalid_database"));
+            setParseError("The database inside the APKG file is invalid or corrupt.");
             break;
           case "NO_NOTES":
-            setParseError(t("no_notes"));
+            setParseError("No notes found in this APKG file.");
             break;
           default:
-            setParseError(tRoot("errors.imports.apkg_parse_failed"));
+            setParseError("Failed to parse Anki database.");
         }
       } else {
-        setParseError(tRoot("errors.imports.apkg_parse_failed"));
+        setParseError("Failed to parse Anki database.");
       }
       setParseStage("error");
     }
@@ -160,7 +157,7 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
       if (mediaEntries.length > 0) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
-          toast.error(tRoot("errors.auth.not_authenticated"));
+          toast.error("Not authenticated");
           return;
         }
 
@@ -188,11 +185,12 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
 
       const result = await importFromApkg(deckId, cardsToImport, fileName, mediaMappings);
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tRoot));
+        toast.error(formatError(result.error));
         return;
       }
 
-      toast.success(t("toast_success", { count: result.imported ?? 0 }));
+      const importedCount = result.imported ?? 0;
+      toast.success(`Imported ${importedCount} ${importedCount === 1 ? "card" : "cards"} from APKG!`);
       setOpen(false);
       router.refresh();
     });
@@ -209,14 +207,14 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="relative">
           <Upload className="h-4 w-4 mr-1.5" />
-          {t("button")}
+          Import APKG
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogTitle>Import from APKG</DialogTitle>
           <DialogDescription>
-            {t("description")}
+            Upload an Anki .apkg file. Only front/back text will be imported. Media, scheduling, and styling are ignored.
           </DialogDescription>
         </DialogHeader>
 
@@ -254,12 +252,12 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
               <div className="p-3 bg-primary/10 rounded-full text-primary">
                 <Upload className="h-6 w-6" />
               </div>
-              <p className="text-sm font-medium">{t("upload_drag")}</p>
+              <p className="text-sm font-medium">Click to upload or drag & drop</p>
               <p
                 id="apkg-upload-limits"
                 className="text-xs text-muted-foreground"
               >
-                {t("support_format")}
+                Supported format: APKG (max 50MB)
               </p>
             </div>
           ) : (
@@ -274,7 +272,7 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
                     </p>
                     {parseStage === "ready" && (
                       <p className="text-xs text-muted-foreground">
-                        {t("cards_found", { count: parsedCards.length })}
+                        {`${parsedCards.length} ${parsedCards.length === 1 ? "card found" : "cards found"}`}
                         {deckName && (
                           <span className="ml-1 text-muted-foreground/70">
                             — {deckName}
@@ -290,7 +288,7 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
                   onClick={resetState}
                   disabled={pending || isLoading}
                 >
-                  {t("change_file")}
+                  Change File
                 </Button>
               </div>
 
@@ -299,9 +297,9 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
                 <div className="flex items-center gap-3 justify-center py-6">
                   <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   <p className="text-sm text-muted-foreground">
-                    {parseStage === "extracting" && t("extracting")}
-                    {parseStage === "parsing" && t("parsing")}
-                    {parseStage === "processing" && t("extracting")}
+                    {parseStage === "extracting" && "Extracting cards..."}
+                    {parseStage === "parsing" && "Parsing Anki database..."}
+                    {parseStage === "processing" && "Extracting cards..."}
                   </p>
                 </div>
               )}
@@ -320,17 +318,17 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
                 parsedCards.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                      {t("preview_title")}
+                      Preview (First 5 cards):
                     </p>
                     <div className="border rounded-md overflow-hidden bg-accent/5">
                       <table className="w-full text-xs text-left border-collapse">
                         <thead>
                           <tr className="bg-accent/20 border-b">
                             <th className="p-2 font-semibold">
-                              {t("table_front")}
+                              Front
                             </th>
                             <th className="p-2 font-semibold">
-                              {t("table_back")}
+                              Back
                             </th>
                           </tr>
                         </thead>
@@ -363,7 +361,7 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
               onClick={() => setOpen(false)}
               disabled={pending}
             >
-              {tRoot("common.cancel")}
+              Cancel
             </Button>
             <Button
               size="sm"
@@ -378,10 +376,10 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
               {pending ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  {tRoot("common.creating")}
+                  Creating...
                 </>
               ) : (
-                t("confirm_button")
+                "Confirm Import"
               )}
             </Button>
           </DialogFooter>

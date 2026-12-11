@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { BarChart3 } from "lucide-react";
-import { useTranslations } from "next-intl";
 import {
   Select,
   SelectContent,
@@ -31,7 +30,6 @@ interface StatsDeckSelectorProps {
 
 export function StatsDeckSelector({ decks, selectedDeckId }: StatsDeckSelectorProps) {
   const router = useRouter();
-  const t = useTranslations("stats");
 
   const handleChange = (value: string) => {
     if (value === "global") {
@@ -65,11 +63,11 @@ export function StatsDeckSelector({ decks, selectedDeckId }: StatsDeckSelectorPr
     <div className="w-full sm:max-w-xs">
       <Select value={currentValue} onValueChange={handleChange}>
         <SelectTrigger className="w-full h-10 bg-background/50 backdrop-blur-md border-muted/30 focus:ring-ring">
-          <SelectValue placeholder={t("select_deck")}>
+          <SelectValue placeholder="Select a deck">
             <div className="flex items-center gap-2">
               {renderIcon(selectedDeck)}
               <span className="truncate">
-                {selectedDeck ? selectedDeck.name : t("all_decks")}
+                {selectedDeck ? selectedDeck.name : "All Decks"}
               </span>
             </div>
           </SelectValue>
@@ -78,7 +76,7 @@ export function StatsDeckSelector({ decks, selectedDeckId }: StatsDeckSelectorPr
           <SelectItem value="global" className="cursor-pointer">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4.5 w-4.5 text-primary shrink-0" />
-              <span>{t("all_decks")}</span>
+              <span>All Decks</span>
             </div>
           </SelectItem>
           {decks.map((deck) => {

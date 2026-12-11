@@ -18,8 +18,7 @@ import { getStudyDecks, createStudyDeck } from "@/actions/study-decks";
 import { importFromGeneratedDeck } from "@/actions/imports";
 import { toast } from "sonner";
 import type { StudyDeck } from "@/types";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 
 interface AddToStudyDeckButtonProps {
   generatedDeckId: string;
@@ -27,10 +26,6 @@ interface AddToStudyDeckButtonProps {
 }
 
 export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToStudyDeckButtonProps) {
-  const t = useTranslations("study");
-  const tCommon = useTranslations("common");
-  const tRoot = useTranslations();
-
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [studyDecks, setStudyDecks] = useState<StudyDeck[]>([]);
@@ -57,7 +52,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
       setStudyDecks(decks);
     } catch (err) {
       console.error("Error loading study decks:", err);
-      toast.error(t("toast_load_failed"));
+      toast.error("Failed to load study decks");
     } finally {
       setLoading(false);
     }
@@ -76,11 +71,11 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
       });
 
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tRoot));
+        toast.error(formatError(result.error));
         return;
       }
 
-      toast.success(t("create.toast_created"));
+      toast.success("Study deck created!");
       setNewDeckName("");
       // Reload list and automatically select the new deck
       const decks = await getStudyDecks();
@@ -90,7 +85,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
       }
     } catch (err) {
       console.error("Error creating study deck:", err);
-      toast.error(t("create.toast_create_failed"));
+      toast.error("Failed to create study deck.");
     } finally {
       setCreatingNew(false);
     }
@@ -111,7 +106,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
       try {
         const result = await importFromGeneratedDeck(generatedDeckId, selectedDeckIds);
         if ("error" in result && result.error) {
-          toast.error(translateError(result.error, tRoot));
+          toast.error(formatError(result.error));
           return;
         }
 
@@ -124,19 +119,16 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
         });
 
         if (totalImported === 0 && totalSkipped > 0) {
-          toast.info(t("all_cards_present"));
+          toast.info("All cards are already present in the selected deck(s).");
         } else {
           toast.success(
-            t("toast_imported", {
-              count: totalImported,
-              decksCount: selectedDeckIds.length,
-            })
+            `Imported ${totalImported} ${totalImported === 1 ? "card" : "cards"} across ${selectedDeckIds.length} ${selectedDeckIds.length === 1 ? "deck" : "decks"}!`
           );
         }
         setOpen(false);
       } catch (err) {
         console.error("Import error:", err);
-        toast.error(t("toast_import_failed"));
+        toast.error("Failed to import flashcards");
       }
     });
   }
@@ -146,14 +138,14 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" disabled={flashcardCount === 0}>
           <BookOpen className="mr-2 h-4 w-4" />
-          {t("add_to_study")}
+          Add to Study Deck
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("add_to_study")}</DialogTitle>
+          <DialogTitle>Add to Study Deck</DialogTitle>
           <DialogDescription>
-            {t("import_description", { count: flashcardCount })}
+            {`Import these ${flashcardCount} ${flashcardCount === 1 ? "flashcard" : "flashcards"} into one or more of your study decks.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -163,7 +155,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
             <Input
               value={newDeckName}
               onChange={(e) => setNewDeckName(e.target.value)}
-              placeholder={t("create_new_placeholder")}
+              placeholder="Create new study deck..."
               className="text-sm h-9"
               maxLength={100}
               disabled={creatingNew}
@@ -180,7 +172,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
               ) : (
                 <Plus className="h-4 w-4 mr-1" />
               )}
-              {tCommon("create")}
+              Create
             </Button>
           </form>
 
@@ -191,12 +183,12 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
             </div>
           ) : studyDecks.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">
-              {t("no_study_decks")}
+              No study decks found. Enter a name above to create your first deck!
             </div>
           ) : (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                {t("target_decks")}
+                Select target study decks:
               </p>
               <ScrollArea className="h-48 border rounded-lg p-2 bg-accent/10">
                 <div className="space-y-1.5 pr-2">
@@ -231,7 +223,7 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
 
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-            {tCommon("cancel")}
+            Cancel
           </Button>
           <Button
             size="sm"
@@ -241,10 +233,10 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
             {importPending ? (
               <>
                 <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                {t("importing")}
+                Importing...
               </>
             ) : (
-              t("add_to_decks_count", { count: selectedDeckIds.length })
+              `Add to ${selectedDeckIds.length === 1 ? "Deck" : "Decks"}`
             )}
           </Button>
         </DialogFooter>

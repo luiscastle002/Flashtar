@@ -8,7 +8,6 @@ import { StatsHeader } from "@/components/stats/stats-header";
 import { StatsDeckSelector } from "@/components/stats/stats-deck-selector";
 import { StudyCalendar } from "@/components/stats/study-calendar";
 import { FutureDueChart } from "@/components/stats/future-due-chart";
-import { getTranslations } from "next-intl/server";
 
 interface StatsDeckPageProps {
   params: Promise<{ deckId: string }>;
@@ -17,9 +16,8 @@ interface StatsDeckPageProps {
 export async function generateMetadata({ params }: StatsDeckPageProps) {
   const { deckId } = await params;
   const deck = await getStudyDeckWithSettings(deckId);
-  const t = await getTranslations("stats");
   return {
-    title: `${deck?.name ?? t("title")} — ${t("title")} — Flashtar`,
+    title: `${deck?.name ?? "Study Statistics"} — Study Statistics — Flashtar`,
   };
 }
 

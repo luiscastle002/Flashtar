@@ -22,8 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 import { CountryFlag } from "@/components/shared/country-flag";
 
 
@@ -60,10 +59,6 @@ export function DeckSettingsForm({
   iconType,
   customIconPath,
 }: DeckSettingsFormProps) {
-  const t = useTranslations("study.settings");
-  const tCommon = useTranslations("common");
-  const tErr = useTranslations("errors");
-
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -107,13 +102,13 @@ export function DeckSettingsForm({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error(t("upload_limits"));
+      toast.error("PNG, JPG, or WEBP (Max 5MB)");
       return;
     }
 
     const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
     if (!allowedTypes.includes(file.type)) {
-      toast.error(t("upload_limits"));
+      toast.error("PNG, JPG, or WEBP (Max 5MB)");
       return;
     }
 
@@ -123,7 +118,7 @@ export function DeckSettingsForm({
       const previewUrl = URL.createObjectURL(compressed);
       setImagePreview(previewUrl);
     } catch (err) {
-      const message = err instanceof Error ? err.message : t("toast_error_image_processing");
+      const message = err instanceof Error ? err.message : "Error processing image.";
       toast.error(message);
     }
   }
@@ -140,12 +135,12 @@ export function DeckSettingsForm({
 
   function handleSave() {
     if (!name.trim()) {
-      toast.error(t("toast_error_name"));
+      toast.error("Deck name is required");
       return;
     }
 
     if (currentIconType === "image" && !imageBlob && !customIconPathState) {
-      toast.error(t("toast_error_image"));
+      toast.error("Please upload an image or switch to emoji icon.");
       return;
     }
 
@@ -157,7 +152,7 @@ export function DeckSettingsForm({
       if (currentIconType === "image" && imageBlob) {
         const { data: { user } } = await clientSupabase.auth.getUser();
         if (!user) {
-          toast.error(tErr("auth.not_authenticated"));
+          toast.error("Not authenticated");
           return;
         }
 
@@ -190,7 +185,7 @@ export function DeckSettingsForm({
       });
 
       if ("error" in deckResult && deckResult.error) {
-        toast.error(translateError(deckResult.error, tErr));
+        toast.error(formatError(deckResult.error));
         return;
       }
 
@@ -209,11 +204,11 @@ export function DeckSettingsForm({
       });
 
       if ("error" in settingsResult && settingsResult.error) {
-        toast.error(translateError(settingsResult.error, tErr));
+        toast.error(formatError(settingsResult.error));
         return;
       }
 
-      toast.success(t("toast_saved"));
+      toast.success("Settings saved");
       router.refresh();
     });
   }
@@ -222,11 +217,11 @@ export function DeckSettingsForm({
     startArchiveTransition(async () => {
       const result = await archiveStudyDeck(deckId, !isArchivedState);
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tErr));
+        toast.error(formatError(result.error));
         return;
       }
       setIsArchivedState(!isArchivedState);
-      toast.success(isArchivedState ? t("toast_unarchived") : t("toast_archived"));
+      toast.success(isArchivedState ? "Deck unarchived" : "Deck archived");
       router.refresh();
     });
   }
@@ -235,10 +230,10 @@ export function DeckSettingsForm({
     startDeleteTransition(async () => {
       const result = await deleteStudyDeck(deckId);
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tErr));
+        toast.error(formatError(result.error));
         return;
       }
-      toast.success(t("toast_deleted"));
+      toast.success("Deck deleted");
       setConfirmDeleteOpen(false);
       router.push("/study");
       router.refresh();
@@ -250,13 +245,13 @@ export function DeckSettingsForm({
       {/* Identity & Customization */}
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base font-semibold">{t("identity_title")}</CardTitle>
-          <CardDescription>{t("identity_desc")}</CardDescription>
+          <CardTitle className="text-base font-semibold">Identity & Appearance</CardTitle>
+          <CardDescription>Customize the name, description, color, and icon of this study deck.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Icon picker */}
           <div className="space-y-3">
-            <Label className="text-sm font-medium">{t("icon_style")}</Label>
+            <Label className="text-sm font-medium">Icon Style</Label>
             <div className="grid grid-cols-2 gap-2 p-1 bg-muted rounded-lg text-sm max-w-xs">
               <button
                 type="button"
@@ -266,7 +261,7 @@ export function DeckSettingsForm({
                   currentIconType === "emoji" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {t("emoji")}
+                Emoji
               </button>
               <button
                 type="button"
@@ -276,7 +271,7 @@ export function DeckSettingsForm({
                   currentIconType === "image" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {t("custom_image")}
+                Custom Image
               </button>
             </div>
 
@@ -308,7 +303,7 @@ export function DeckSettingsForm({
                       <img src={imagePreview} alt="Icon preview" className="w-full h-full object-cover" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs text-muted-foreground">{t("image_desc")}</p>
+                      <p className="text-xs text-muted-foreground">Icon ready to upload (128x128px WebP)</p>
                       <Button
                         type="button"
                         variant="outline"
@@ -316,7 +311,7 @@ export function DeckSettingsForm({
                         className="h-7 text-xs text-destructive hover:text-destructive"
                         onClick={handleRemoveImage}
                       >
-                        {tCommon("remove")}
+                        Remove
                       </Button>
                     </div>
                   </div>
@@ -328,8 +323,8 @@ export function DeckSettingsForm({
                       className="absolute inset-0 opacity-0 cursor-pointer"
                       onChange={handleImageSelect}
                     />
-                    <p className="text-sm font-medium">{t("click_upload")}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{t("upload_limits")}</p>
+                    <p className="text-sm font-medium">Click to upload image</p>
+                    <p className="text-xs text-muted-foreground mt-1">PNG, JPG, or WEBP (Max 5MB)</p>
                   </div>
                 )}
               </div>
@@ -338,7 +333,7 @@ export function DeckSettingsForm({
 
           {/* Color picker */}
           <div className="space-y-1.5">
-            <Label className="text-sm font-medium">{t("accent_color")}</Label>
+            <Label className="text-sm font-medium">Accent Color</Label>
             <div className="flex flex-wrap gap-2">
               {COLOR_PRESETS.map((color) => (
                 <button
@@ -359,7 +354,7 @@ export function DeckSettingsForm({
 
           {/* Deck Name */}
           <div className="space-y-1.5">
-            <Label htmlFor="edit-deck-name">{t("deck_name")}</Label>
+            <Label htmlFor="edit-deck-name">Deck Name</Label>
             <div className="flex items-center gap-2">
               <span className="text-xl">
                 {currentIconType === "emoji" ? (
@@ -377,7 +372,7 @@ export function DeckSettingsForm({
                 id="edit-deck-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={t("deck_name_placeholder")}
+                placeholder="e.g. Japanese Vocabulary"
                 maxLength={200}
                 required
                 className="flex-1"
@@ -387,12 +382,12 @@ export function DeckSettingsForm({
 
           {/* Description */}
           <div className="space-y-1.5">
-            <Label htmlFor="edit-deck-desc">{t("description")}</Label>
+            <Label htmlFor="edit-deck-desc">Description</Label>
             <Textarea
               id="edit-deck-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={t("description_placeholder")}
+              placeholder="What will you study in this deck?"
               rows={3}
               maxLength={1000}
             />
@@ -403,13 +398,13 @@ export function DeckSettingsForm({
       {/* Daily Limits */}
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">{t("daily_limits")}</CardTitle>
-          <CardDescription>{t("daily_limits_desc")}</CardDescription>
+          <CardTitle className="text-base">Daily Limits</CardTitle>
+          <CardDescription>Control how many cards you study each day.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="new-per-day">{t("new_cards_day")}</Label>
+              <Label htmlFor="new-per-day">New cards/day</Label>
               <Input
                 id="new-per-day"
                 type="number"
@@ -420,7 +415,7 @@ export function DeckSettingsForm({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="max-reviews">{t("max_reviews_day")}</Label>
+              <Label htmlFor="max-reviews">Max reviews/day</Label>
               <Input
                 id="max-reviews"
                 type="number"
@@ -437,12 +432,12 @@ export function DeckSettingsForm({
       {/* Learning Steps */}
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">{t("learning_steps")}</CardTitle>
-          <CardDescription>{t("learning_steps_desc")}</CardDescription>
+          <CardTitle className="text-base">Learning Steps</CardTitle>
+          <CardDescription>Space-separated intervals for new cards (e.g. 1m 10m). Supported units: m (minutes), h (hours), d (days).</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="learning-steps">{t("learning_steps_label")}</Label>
+            <Label htmlFor="learning-steps">Learning steps</Label>
             <Input
               id="learning-steps"
               value={learningSteps}
@@ -453,7 +448,7 @@ export function DeckSettingsForm({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="graduating-interval">{t("graduating_interval")}</Label>
+              <Label htmlFor="graduating-interval">Graduating interval (days)</Label>
               <Input
                 id="graduating-interval"
                 type="number"
@@ -463,7 +458,7 @@ export function DeckSettingsForm({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="easy-interval">{t("easy_interval")}</Label>
+              <Label htmlFor="easy-interval">Easy interval (days)</Label>
               <Input
                 id="easy-interval"
                 type="number"
@@ -474,7 +469,7 @@ export function DeckSettingsForm({
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="relearning-steps">{t("relearning_steps")}</Label>
+            <Label htmlFor="relearning-steps">Relearning steps (after lapse)</Label>
             <Input
               id="relearning-steps"
               value={relearningSteps}
@@ -489,12 +484,12 @@ export function DeckSettingsForm({
       {/* Leech Detection */}
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">{t("leech_detection")}</CardTitle>
-          <CardDescription>{t("leech_desc")}</CardDescription>
+          <CardTitle className="text-base">Leech Detection</CardTitle>
+          <CardDescription>Cards failed too many times are flagged as leeches.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-1.5">
-            <Label htmlFor="leech-threshold">{t("lapse_threshold")}</Label>
+            <Label htmlFor="leech-threshold">Lapse threshold</Label>
             <Input
               id="leech-threshold"
               type="number"
@@ -505,7 +500,7 @@ export function DeckSettingsForm({
               className="w-32"
             />
             <p className="text-xs text-muted-foreground">
-              {t("lapse_threshold_desc")}
+              Card will be suspended after this many lapses.
             </p>
           </div>
         </CardContent>
@@ -514,7 +509,7 @@ export function DeckSettingsForm({
       {/* UI Preferences */}
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">{t("display")}</CardTitle>
+          <CardTitle className="text-base">Display</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <label className="flex items-center gap-3 cursor-pointer">
@@ -525,9 +520,9 @@ export function DeckSettingsForm({
               onChange={(e) => setShowConfidenceBar(e.target.checked)}
             />
             <div>
-              <p className="text-sm font-medium">{t("show_confidence")}</p>
+              <p className="text-sm font-medium">Show confidence bar</p>
               <p className="text-xs text-muted-foreground">
-                {t("show_confidence_desc")}
+                Use the gradient confidence bar instead of Again / Hard / Good / Easy buttons.
               </p>
             </div>
           </label>
@@ -540,9 +535,9 @@ export function DeckSettingsForm({
               onChange={(e) => setAutoplayAudioFront(e.target.checked)}
             />
             <div>
-              <p className="text-sm font-medium">{t("autoplay_front")}</p>
+              <p className="text-sm font-medium">Autoplay Front Audio</p>
               <p className="text-xs text-muted-foreground">
-                {t("autoplay_front_desc")}
+                Automatically play audio when the card question is shown.
               </p>
             </div>
           </label>
@@ -555,9 +550,9 @@ export function DeckSettingsForm({
               onChange={(e) => setAutoplayAudioBack(e.target.checked)}
             />
             <div>
-              <p className="text-sm font-medium">{t("autoplay_back")}</p>
+              <p className="text-sm font-medium">Autoplay Back Audio</p>
               <p className="text-xs text-muted-foreground">
-                {t("autoplay_back_desc")}
+                Automatically play audio when the card answer is shown.
               </p>
             </div>
           </label>
@@ -567,9 +562,9 @@ export function DeckSettingsForm({
       <div className="flex justify-between items-center gap-4">
         <Button onClick={handleSave} disabled={pending} className="w-full sm:w-auto">
           {pending ? (
-            <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> {t("saving")}</>
+            <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Saving...</>
           ) : (
-            <><Save className="h-4 w-4 mr-1.5" /> {t("save_settings")}</>
+            <><Save className="h-4 w-4 mr-1.5" /> Save Settings</>
           )}
         </Button>
       </div>
@@ -579,16 +574,16 @@ export function DeckSettingsForm({
         <CardHeader className="pb-4">
           <CardTitle className="text-base text-destructive flex items-center gap-2">
             <AlertTriangle className="h-5 w-5" />
-            {t("danger_zone")}
+            Danger Zone
           </CardTitle>
-          <CardDescription>{t("danger_desc")}</CardDescription>
+          <CardDescription>Actions here are destructive or modify the deck status.</CardDescription>
         </CardHeader>
         <CardContent className="divide-y divide-destructive/10 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2">
             <div>
-              <p className="text-sm font-medium">{t("archive_title")}</p>
+              <p className="text-sm font-medium">Archive study deck</p>
               <p className="text-xs text-muted-foreground">
-                {t("archive_desc")}
+                Archived decks are hidden from the daily study lists but saved.
               </p>
             </div>
             <Button
@@ -602,15 +597,15 @@ export function DeckSettingsForm({
               ) : (
                 <Archive className="h-4 w-4 mr-1.5" />
               )}
-              {isArchivedState ? t("unarchive_button") : t("archive_button")}
+              {isArchivedState ? "Unarchive Deck" : "Archive Deck"}
             </Button>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4">
             <div>
-              <p className="text-sm font-medium text-destructive">{t("delete_title")}</p>
+              <p className="text-sm font-medium text-destructive">Delete study deck</p>
               <p className="text-xs text-muted-foreground">
-                {t("delete_desc")}
+                Permanently delete this study deck, its configuration, and all its cards.
               </p>
             </div>
             <Button
@@ -620,7 +615,7 @@ export function DeckSettingsForm({
               disabled={deletePending}
             >
               <Trash2 className="h-4 w-4 mr-1.5" />
-              {t("delete_button")}
+              Delete Deck
             </Button>
           </div>
         </CardContent>
@@ -632,10 +627,10 @@ export function DeckSettingsForm({
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <AlertTriangle className="h-5 w-5" />
-              {t("delete_dialog_title")}
+              Delete Study Deck?
             </DialogTitle>
             <DialogDescription>
-              {t("delete_dialog_desc")}
+              Are you sure you want to permanently delete this study deck? This will delete all flashcards, progress, and review logs associated with it. This action is irreversible.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
@@ -645,7 +640,7 @@ export function DeckSettingsForm({
               onClick={() => setConfirmDeleteOpen(false)}
               disabled={deletePending}
             >
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button
               type="button"
@@ -654,9 +649,9 @@ export function DeckSettingsForm({
               disabled={deletePending}
             >
               {deletePending ? (
-                <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> {t("deleting")}</>
+                <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Deleting...</>
               ) : (
-                t("delete_dialog_confirm")
+                "Delete Permanently"
               )}
             </Button>
           </DialogFooter>

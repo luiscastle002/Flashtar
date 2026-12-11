@@ -37,8 +37,7 @@ import { updateDeck } from "@/actions/decks";
 import { downloadCsv, flashcardsToCsv } from "@/lib/export/csv";
 import { toast } from "sonner";
 import type { Deck, Flashcard, CardAudio } from "@/types";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 
 interface SortableCardProps {
   card: Flashcard;
@@ -84,7 +83,6 @@ type GoogleSdk = {
 };
 
 function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onDelete }: SortableCardProps) {
-  const t = useTranslations("decks");
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
   });
@@ -193,7 +191,7 @@ function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onD
           <GripVertical className="h-4 w-4" />
         </button>
         <CardTitle className="text-sm font-medium flex-1">
-          {t("editor.card_index", { index: index + 1 })}
+          {`Card ${index + 1}`}
         </CardTitle>
         <span className="text-xs text-muted-foreground capitalize">{card.card_type}</span>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onDelete(card.id)}>
@@ -203,12 +201,12 @@ function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onD
       <CardContent className="space-y-3 pb-4">
         <div>
           <div className="flex justify-between items-center mb-1">
-            <p className="text-xs text-muted-foreground">{t("editor.front")}</p>
+            <p className="text-xs text-muted-foreground">Front</p>
           </div>
           <RichTextEditor
             content={card.front}
             onChange={(html) => onUpdate(card.id, "front", html)}
-            placeholder={t("editor.front_placeholder")}
+            placeholder="Question or cloze text (use {{c1::answer}} for cloze)"
             audios={card.audios}
             onAudioClick={(editor) => handleAudioPick("front", editor)}
             onMoveSide={(audioId, deleteNode) => {
@@ -226,12 +224,12 @@ function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onD
         </div>
         <div>
           <div className="flex justify-between items-center mb-1">
-            <p className="text-xs text-muted-foreground">{t("editor.back")}</p>
+            <p className="text-xs text-muted-foreground">Back</p>
           </div>
           <RichTextEditor
             content={card.back}
             onChange={(html) => onUpdate(card.id, "back", html)}
-            placeholder={t("editor.back_placeholder")}
+            placeholder="Answer"
             audios={card.audios}
             onAudioClick={(editor) => handleAudioPick("back", editor)}
             onMoveSide={(audioId, deleteNode) => {
@@ -258,10 +256,6 @@ interface DeckEditorProps {
 }
 
 export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps) {
-  const t = useTranslations("decks");
-  const tCommon = useTranslations("common");
-  const tErr = useTranslations("errors");
-
   const [deck, setDeck] = useState(initialDeck);
   const [cards, setCards] = useState(initialCards);
   const [deckName, setDeckName] = useState(deck.name);
@@ -320,23 +314,23 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
       card_type: deck.card_type === "mixed" ? "basic" : deck.card_type,
     });
     if (result.error) {
-      toast.error(translateError(result.error, tErr));
+      toast.error(formatError(result.error));
       return;
     }
     if (result.data) {
       setCards((prev) => [...prev, result.data!]);
-      toast.success(t("editor.toast_card_added"));
+      toast.success("Card added");
     }
   }
 
   async function handleDeleteCard(id: string) {
     const result = await deleteFlashcard(id, deck.id);
     if (result.error) {
-      toast.error(translateError(result.error, tErr));
+      toast.error(formatError(result.error));
       return;
     }
     setCards((prev) => prev.filter((c) => c.id !== id));
-    toast.success(t("editor.toast_card_deleted"));
+    toast.success("Card deleted");
   }
 
   async function handleSave() {
@@ -353,33 +347,33 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
 
     if (deckResult.error || cardsResult.error) {
       toast.error(
-        translateError(deckResult.error ?? cardsResult.error, tErr) ||
-          t("editor.toast_save_failed")
+        formatError(deckResult.error ?? cardsResult.error) ||
+          "Save failed"
       );
       return;
     }
 
     if (deckResult.data) setDeck(deckResult.data);
     setDeletedAudioIds([]);
-    toast.success(t("editor.toast_saved"));
+    toast.success("Deck saved!");
   }
 
   async function handleExportCsv() {
     const csv = flashcardsToCsv(deck.name, cards);
     downloadCsv(`${deck.name}.csv`, csv);
-    toast.success(t("editor.toast_csv_downloaded"));
+    toast.success("CSV downloaded");
   }
 
   async function handleExportApkg() {
     setExporting(true);
-    const toastId = toast.loading(t("editor.apkg_loading"));
+    const toastId = toast.loading("Initializing Anki compiler... (loading WebAssembly)");
 
     try {
       const { buildApkgClient } = await import("@/lib/export/apkg-client");
-      toast.loading(t("editor.apkg_generating"), { id: toastId });
+      toast.loading("Generating APKG package...", { id: toastId });
       const bytes = await buildApkgClient(deck.name, cards);
 
-      toast.loading(t("editor.apkg_downloading"), { id: toastId });
+      toast.loading("Downloading...", { id: toastId });
       const blob = new Blob([bytes as unknown as BlobPart], { type: "application/octet-stream" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -388,7 +382,7 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
       link.click();
       URL.revokeObjectURL(url);
 
-      toast.success(t("editor.toast_apkg_downloaded"), { id: toastId });
+      toast.success("APKG downloaded successfully!", { id: toastId });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to export APKG", { id: toastId });
     } finally {
@@ -406,7 +400,7 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
               className="text-2xl font-bold border-0 px-0 h-auto focus-visible:ring-0"
             />
             <p className="text-sm text-muted-foreground">
-              {t("editor.cards_count", { count: cards.length })} · {deck.card_type} · {deck.difficulty}
+              {`${cards.length} ${cards.length === 1 ? "card" : "cards"}`} · {deck.card_type} · {deck.difficulty}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -417,11 +411,11 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
             </Button>
             <Button variant="outline" size="sm" onClick={handleExportApkg} disabled={exporting}>
               <Download className={`mr-2 h-4 w-4 ${exporting ? "animate-bounce" : ""}`} />
-              {exporting ? tCommon("loading") : "APKG"}
+              {exporting ? "Loading..." : "APKG"}
             </Button>
             <Button size="sm" onClick={handleSave} disabled={saving}>
               <Save className="mr-2 h-4 w-4" />
-              {saving ? tCommon("saving") : tCommon("save")}
+              {saving ? "Saving..." : "Save"}
             </Button>
           </div>
         </div>
@@ -446,7 +440,7 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
 
         <Button variant="outline" className="w-full" onClick={handleAddCard}>
           <Plus className="mr-2 h-4 w-4" />
-          {t("editor.add_card")}
+          Add Card
         </Button>
       </div>
   );

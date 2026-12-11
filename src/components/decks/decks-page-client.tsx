@@ -27,19 +27,13 @@ import { createDeck, deleteDeck, duplicateDeck } from "@/actions/decks";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Deck } from "@/types";
-import { useTranslations, useLocale } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 
 interface DecksPageClientProps {
   decks: Deck[];
 }
 
 export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
-  const t = useTranslations("decks");
-  const tCommon = useTranslations("common");
-  const tErr = useTranslations("errors");
-  const locale = useLocale();
-
   const [decks, setDecks] = useState(initialDecks);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -65,69 +59,69 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
     setCreating(false);
  
     if (result.error) {
-      toast.error(translateError(result.error, tErr));
+      toast.error(formatError(result.error));
       return;
     }
 
     if (result.data) {
       setDecks((prev) => [result.data!, ...prev]);
       setDialogOpen(false);
-      toast.success(t("toast_created"));
+      toast.success("Deck created!");
     }
   }
 
   async function handleDuplicate(deckId: string) {
     const result = await duplicateDeck(deckId);
     if (result.error) {
-      toast.error(translateError(result.error, tErr));
+      toast.error(formatError(result.error));
       return;
     }
     if (result.data) {
       setDecks((prev) => [result.data!, ...prev]);
-      toast.success(t("toast_duplicated"));
+      toast.success("Deck duplicated!");
     }
   }
 
   async function handleDelete(deckId: string) {
-    if (!confirm(t("delete_confirm"))) return;
+    if (!confirm("Are you sure you want to delete this deck?")) return;
     const result = await deleteDeck(deckId);
     if (result.error) {
-      toast.error(translateError(result.error, tErr));
+      toast.error(formatError(result.error));
       return;
     }
     setDecks((prev) => prev.filter((d) => d.id !== deckId));
-    toast.success(t("toast_deleted"));
+    toast.success("Deck deleted");
   }
 
   return (
     <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold font-display uppercase tracking-wider">{t("title")}</h1>
-            <p className="text-xs text-muted-foreground font-display uppercase tracking-wider font-semibold">{t("count_plural", { count: decks.length })}</p>
+            <h1 className="text-2xl md:text-3xl font-bold font-display uppercase tracking-wider">My Decks</h1>
+            <p className="text-xs text-muted-foreground font-display uppercase tracking-wider font-semibold">{`${decks.length} ${decks.length === 1 ? "deck" : "decks"}`}</p>
           </div>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" />
-                {t("new_deck")}
+                New Deck
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle className="font-display uppercase tracking-wider">{t("create_title")}</DialogTitle>
+                <DialogTitle className="font-display uppercase tracking-wider">Create New Deck</DialogTitle>
               </DialogHeader>
               <form action={handleCreate} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="name">{t("deck_name")}</Label>
-                  <Input id="name" name="name" required placeholder={t("deck_name_placeholder")} />
+                  <Label htmlFor="name">Deck Name</Label>
+                  <Input id="name" name="name" required placeholder="My Flashcards" />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="description">{t("description")}</Label>
-                  <Textarea id="description" name="description" placeholder={t("description_placeholder")} />
+                  <Label htmlFor="description">Description (optional)</Label>
+                  <Textarea id="description" name="description" placeholder="What is this deck about?" />
                 </div>
                 <Button type="submit" className="w-full" disabled={creating}>
-                  {creating ? tCommon("creating") : t("create_button")}
+                  {creating ? "Creating..." : "Create Deck"}
                 </Button>
               </form>
             </DialogContent>
@@ -138,7 +132,7 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder={t("search_placeholder")}
+              placeholder="Search decks..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9"
@@ -146,13 +140,13 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
           </div>
           <Select value={filter} onValueChange={setFilter}>
             <SelectTrigger className="w-full sm:w-48">
-              <SelectValue placeholder={t("filter_type")} />
+              <SelectValue placeholder="Filter by type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("filter_all")}</SelectItem>
-              <SelectItem value="basic">{t("filter_basic")}</SelectItem>
-              <SelectItem value="cloze">{t("filter_cloze")}</SelectItem>
-              <SelectItem value="mixed">{t("filter_mixed")}</SelectItem>
+              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="basic">Basic</SelectItem>
+              <SelectItem value="cloze">Cloze</SelectItem>
+              <SelectItem value="mixed">Mixed</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -162,7 +156,7 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
             <div className="py-16 text-center">
               <Layers className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">
-                {search || filter !== "all" ? t("no_decks_search") : t("no_decks")}
+                {search || filter !== "all" ? "No decks match your search." : "No decks yet."}
               </p>
             </div>
           </Card>
@@ -175,10 +169,10 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
                     <CardTitle className="line-clamp-1">{deck.name}</CardTitle>
                     <CardDescription className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-display uppercase tracking-wider text-[10px] font-semibold">
-                        {t("editor.cards_count", { count: deck.flashcard_count ?? 0 })}
+                        {`${deck.flashcard_count ?? 0} ${(deck.flashcard_count ?? 0) === 1 ? "card" : "cards"}`}
                       </span>
                       <span className="text-muted-foreground/60">·</span>
-                      <span>{formatDate(deck.updated_at, locale)}</span>
+                      <span>{formatDate(deck.updated_at)}</span>
                     </CardDescription>
                     {deck.description && (
                       <p className="text-sm text-muted-foreground line-clamp-2">{deck.description}</p>

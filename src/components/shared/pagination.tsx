@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -18,7 +17,6 @@ export function Pagination({
   pageSize,
   basePath,
 }: PaginationProps) {
-  const t = useTranslations("common");
   const totalPages = Math.ceil(totalItems / pageSize);
 
   // If there's only 1 page or no items, hide pagination
@@ -83,7 +81,7 @@ export function Pagination({
             })} pointer-events-none opacity-50 select-none flex items-center gap-1`}
           >
             <ChevronLeft className="h-4 w-4" />
-            <span>{t("pagination.previous")}</span>
+            <span>Previous</span>
           </span>
         ) : (
           <Link
@@ -94,7 +92,7 @@ export function Pagination({
             })} flex items-center gap-1 hover:bg-accent hover:text-accent-foreground transition-all duration-200`}
           >
             <ChevronLeft className="h-4 w-4" />
-            <span>{t("pagination.previous")}</span>
+            <span>Previous</span>
           </Link>
         )}
 
@@ -140,7 +138,7 @@ export function Pagination({
               size: "default",
             })} pointer-events-none opacity-50 select-none flex items-center gap-1`}
           >
-            <span>{t("pagination.next")}</span>
+            <span>Next</span>
             <ChevronRight className="h-4 w-4" />
           </span>
         ) : (
@@ -151,7 +149,7 @@ export function Pagination({
               size: "default",
             })} flex items-center gap-1 hover:bg-accent hover:text-accent-foreground transition-all duration-200`}
           >
-            <span>{t("pagination.next")}</span>
+            <span>Next</span>
             <ChevronRight className="h-4 w-4" />
           </Link>
         )}
@@ -159,11 +157,7 @@ export function Pagination({
 
       {/* Showing item range text */}
       <span className="text-xs text-muted-foreground font-medium">
-        {t("pagination.showing", {
-          start: startItem,
-          end: endItem,
-          total: totalItems,
-        })}
+        {`Showing ${startItem}–${endItem} of ${totalItems} ${totalItems === 1 ? "card" : "cards"}`}
       </span>
     </div>
   );

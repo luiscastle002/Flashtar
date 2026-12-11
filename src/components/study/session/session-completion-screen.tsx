@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import { PartyPopper, Clock, BookOpen, BarChart2, RotateCcw, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const ZONE_KEYS = ["again", "hard", "good", "easy"] as const;
+const ZONE_LABELS = ["Again", "Hard", "Good", "Easy"] as const;
 
 interface SessionStats {
   studied: number;
@@ -33,8 +32,6 @@ export function SessionCompletionScreen({
   onStudyMore,
   deckId,
 }: SessionCompletionScreenProps) {
-  const t = useTranslations("study.session");
-  const tCommon = useTranslations("common");
   const [studyMorePending, setStudyMorePending] = useState(false);
   const [confetti, setConfetti] = useState(false);
 
@@ -54,8 +51,8 @@ export function SessionCompletionScreen({
   const durationSec = Math.floor((durationMs % 60000) / 1000);
   const durationStr =
     durationMin > 0
-      ? t("duration_min_sec", { minutes: durationMin, seconds: durationSec })
-      : t("duration_sec", { seconds: durationSec });
+      ? `${durationMin}m ${durationSec}s`
+      : `${durationSec}s`;
 
   async function handleStudyMore() {
     setStudyMorePending(true);
@@ -78,9 +75,9 @@ export function SessionCompletionScreen({
         </div>
 
         <div>
-          <h1 className="text-2xl font-semibold font-display tracking-tight">{t("complete_title")}</h1>
+          <h1 className="text-2xl font-semibold font-display tracking-tight">Session Complete!</h1>
           <p className="text-xs text-muted-foreground mt-1 font-display uppercase tracking-wider font-semibold">
-            {t("complete_subtitle", { count: stats.studied })}
+            {`Great work — you studied ${stats.studied} ${stats.studied === 1 ? "card" : "cards"}`}
           </p>
         </div>
 
@@ -88,23 +85,23 @@ export function SessionCompletionScreen({
         <div className="grid grid-cols-2 gap-3">
           <StatCard
             icon={<BarChart2 className="h-4 w-4" />}
-            label={t("stats.retention")}
+            label="Retention"
             value={`${retentionPct}%`}
             highlight={retentionPct >= 80}
           />
           <StatCard
             icon={<Clock className="h-4 w-4" />}
-            label={t("stats.time")}
+            label="Time spent"
             value={durationStr}
           />
           <StatCard
             icon={<BookOpen className="h-4 w-4" />}
-            label={t("stats.cards_studied")}
+            label="Cards studied"
             value={String(stats.studied)}
           />
           <StatCard
             icon={<RotateCcw className="h-4 w-4" />}
-            label={t("stats.new_cards")}
+            label="New cards"
             value={String(stats.newSeen)}
           />
         </div>
@@ -112,7 +109,7 @@ export function SessionCompletionScreen({
         {/* Rating breakdown */}
         {stats.studied > 0 && (
           <div className="rounded-xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground mb-3 font-medium">{t("rating_breakdown")}</p>
+            <p className="text-xs text-muted-foreground mb-3 font-medium">Rating breakdown</p>
             <div className="flex gap-1 h-2 rounded-full overflow-hidden">
               {[
                 { count: stats.again, color: "hsl(0, 85%, 55%)" },
@@ -133,15 +130,15 @@ export function SessionCompletionScreen({
               )}
             </div>
             <div className="flex justify-between mt-2">
-              {ZONE_KEYS.map((key, i) => {
+              {ZONE_LABELS.map((label, i) => {
                 const counts = [stats.again, stats.hard, stats.good, stats.easy];
                 const colors = [
                   "text-red-500", "text-orange-500", "text-yellow-500", "text-green-500"
                 ];
                 return (
-                  <div key={key} className="text-center">
+                  <div key={label} className="text-center">
                     <p className={cn("text-xs font-semibold", colors[i])}>{counts[i]}</p>
-                    <p className="text-[10px] text-muted-foreground">{t(`rating.${key}`)}</p>
+                    <p className="text-[10px] text-muted-foreground">{label}</p>
                   </div>
                 );
               })}
@@ -158,18 +155,18 @@ export function SessionCompletionScreen({
             variant="outline"
           >
             {studyMorePending ? (
-              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> {tCommon("loading")}</>
+              <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Loading...</>
             ) : (
-              <><BookOpen className="h-4 w-4 mr-1.5" /> {t("study_more")}</>
+              <><BookOpen className="h-4 w-4 mr-1.5" /> Study More New Cards</>
             )}
           </Button>
           <Button className="w-full" onClick={onFinish}>
-            {t("finish")}
+            Finish Session
           </Button>
           <Button variant="ghost" className="w-full text-muted-foreground text-sm" asChild>
             <Link href={`/stats/${deckId}`}>
               <BarChart2 className="h-4 w-4 mr-1.5" />
-              {t("view_stats")}
+              View Statistics
             </Link>
           </Button>
         </div>

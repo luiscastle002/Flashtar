@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import type { StudyDeck } from "@/types";
 import { cn } from "@/lib/utils";
 import { getDeckIconUrl } from "@/lib/utils/image";
-import { useTranslations } from "next-intl";
 import { CountryFlag } from "@/components/shared/country-flag";
 
 
@@ -20,7 +19,6 @@ interface StudyDeckCardProps {
 
 export function StudyDeckCard({ deck }: StudyDeckCardProps) {
   const router = useRouter();
-  const t = useTranslations("study.card");
   const hasDue = (deck.due_count ?? 0) > 0;
   const customIconUrl = getDeckIconUrl(deck.custom_icon_path);
 
@@ -51,7 +49,7 @@ export function StudyDeckCard({ deck }: StudyDeckCardProps) {
               <div className="min-w-0">
                 <p className="font-semibold leading-tight truncate">{deck.name}</p>
                 <p className="text-[10px] text-muted-foreground mt-0.5 font-display uppercase tracking-wider font-semibold">
-                  {t("count_plural", { count: deck.card_count })}
+                  {`${deck.card_count} ${deck.card_count === 1 ? "card" : "cards"}`}
                 </p>
               </div>
             </div>
@@ -76,7 +74,7 @@ export function StudyDeckCard({ deck }: StudyDeckCardProps) {
             <div className="flex items-center gap-2">
               {(deck.new_count ?? 0) > 0 && (
                   <span className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">
-                    {t("new_count", { count: deck.new_count ?? 0 })}
+                    {`${deck.new_count ?? 0} new`}
                   </span>
               )}
             </div>
@@ -94,7 +92,7 @@ export function StudyDeckCard({ deck }: StudyDeckCardProps) {
               }}
             >
               <Play className="h-3 w-3 mr-1" />
-              {hasDue ? t("study_count", { count: deck.due_count ?? 0 }) : t("browse")}
+              {hasDue ? `Study (${deck.due_count ?? 0})` : "Browse"}
             </Button>
           </div>
         </CardContent>

@@ -33,7 +33,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { AudioExtension } from "./audio-extension";
 import { MediaExtension } from "./media-extension";
@@ -54,15 +53,13 @@ interface RichTextEditorProps {
 }
 
 const PREDEFINED_COLORS = [
-  { name: "black" as const, value: "#000000" },
-  { name: "red" as const, value: "#ef4444" },
-  { name: "blue" as const, value: "#3b82f6" },
-  { name: "green" as const, value: "#22c55e" },
-  { name: "yellow" as const, value: "#eab308" },
-  { name: "purple" as const, value: "#a855f7" },
+  { name: "Black", value: "#000000" },
+  { name: "Red", value: "#ef4444" },
+  { name: "Blue", value: "#3b82f6" },
+  { name: "Green", value: "#22c55e" },
+  { name: "Yellow", value: "#eab308" },
+  { name: "Purple", value: "#a855f7" },
 ] as const;
-
-type ColorKey = "colors.black" | "colors.red" | "colors.blue" | "colors.green" | "colors.yellow" | "colors.purple";
 
 export function RichTextEditor({
   content,
@@ -75,8 +72,6 @@ export function RichTextEditor({
   onDelete,
   editorRef
 }: RichTextEditorProps) {
-  const t = useTranslations("editor");
-
   const [insertOpen, setInsertOpen] = useState(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const [overrideType, setOverrideType] = useState<"auto" | "image" | "audio" | "video" | "embed">("auto");
@@ -85,7 +80,7 @@ export function RichTextEditor({
   const editor = useEditor({
     extensions: [
       StarterKit,
-      Placeholder.configure({ placeholder: placeholder ?? t("placeholder") }),
+      Placeholder.configure({ placeholder: placeholder ?? "Enter text..." }),
       MediaExtension,
       Underline,
       TextStyle,
@@ -200,8 +195,8 @@ export function RichTextEditor({
           className={cn("h-7 w-7", editor.isActive("bold") && "bg-muted")}
           onClick={() => editor.chain().focus().toggleBold().run()}
           data-active={editor.isActive("bold")}
-          title={t("bold")}
-          aria-label={t("bold")}
+          title="Bold"
+          aria-label="Bold"
         >
           <Bold className="h-3.5 w-3.5" />
         </Button>
@@ -214,8 +209,8 @@ export function RichTextEditor({
           className={cn("h-7 w-7", editor.isActive("italic") && "bg-muted")}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           data-active={editor.isActive("italic")}
-          title={t("italic")}
-          aria-label={t("italic")}
+          title="Italic"
+          aria-label="Italic"
         >
           <Italic className="h-3.5 w-3.5" />
         </Button>
@@ -228,8 +223,8 @@ export function RichTextEditor({
           className={cn("h-7 w-7", editor.isActive("underline") && "bg-muted")}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           data-active={editor.isActive("underline")}
-          title={t("underline")}
-          aria-label={t("underline")}
+          title="Underline"
+          aria-label="Underline"
         >
           <UnderlineIcon className="h-3.5 w-3.5" />
         </Button>
@@ -243,8 +238,8 @@ export function RichTextEditor({
               size="icon"
               className={cn("h-7 w-7", editor.isActive("textStyle") && "bg-muted")}
               data-active={editor.isActive("textStyle")}
-              title={t("text_color")}
-              aria-label={t("text_color")}
+              title="Text Color"
+              aria-label="Text Color"
             >
               <Palette 
                 className="h-3.5 w-3.5 transition-colors" 
@@ -257,8 +252,6 @@ export function RichTextEditor({
               <div className="grid grid-cols-3 gap-1.5">
                 {PREDEFINED_COLORS.map((color) => {
                   const isActive = editor.isActive("textStyle", { color: color.value });
-                  const colorKey = `colors.${color.name}` as ColorKey;
-                  const localizedName = t(colorKey);
                   return (
                     <button
                       key={color.name}
@@ -268,8 +261,8 @@ export function RichTextEditor({
                         isActive && "ring-2 ring-primary ring-offset-1"
                       )}
                       style={{ backgroundColor: color.value }}
-                      title={localizedName}
-                      aria-label={localizedName}
+                      title={color.name}
+                      aria-label={color.name}
                       onClick={() => {
                         editor.chain().focus().setColor(color.value).run();
                       }}
@@ -284,7 +277,7 @@ export function RichTextEditor({
                 className="w-full h-7 text-[10px] justify-center px-1 font-medium"
                 onClick={() => editor.chain().focus().unsetColor().run()}
               >
-                {t("reset_default")}
+                Reset to Default
               </Button>
             </div>
           </DropdownMenuContent>
@@ -298,8 +291,8 @@ export function RichTextEditor({
           className={cn("h-7 w-7", editor.isActive("bulletList") && "bg-muted")}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           data-active={editor.isActive("bulletList")}
-          title={t("bullet_list")}
-          aria-label={t("bullet_list")}
+          title="Bullet List"
+          aria-label="Bullet List"
         >
           <List className="h-3.5 w-3.5" />
         </Button>
@@ -329,8 +322,8 @@ export function RichTextEditor({
             size="icon" 
             className="h-7 w-7" 
             onClick={() => onAudioClick(editor)}
-            title={t("insert_audio")}
-            aria-label={t("insert_audio")}
+            title="Insert Audio"
+            aria-label="Insert Audio"
           >
             <Volume2 className="h-3.5 w-3.5" />
           </Button>
@@ -343,8 +336,8 @@ export function RichTextEditor({
           size="icon"
           className="h-7 w-7 hover:text-destructive transition-colors"
           onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
-          title={t("clear_formatting")}
-          aria-label={t("clear_formatting")}
+          title="Clear Formatting"
+          aria-label="Clear Formatting"
         >
           <Eraser className="h-3.5 w-3.5" />
         </Button>

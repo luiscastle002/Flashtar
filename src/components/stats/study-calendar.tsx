@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useTranslations, useFormatter } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CalendarDay } from "@/actions/stats";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -13,9 +12,6 @@ interface StudyCalendarProps {
 }
 
 export function StudyCalendar({ data }: StudyCalendarProps) {
-  const t = useTranslations("stats");
-  const format = useFormatter();
-
   const [yearOffset, setYearOffset] = React.useState(0);
   const [tooltip, setTooltip] = React.useState<{
     targetElement: Element | null;
@@ -80,6 +76,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
     }
 
     // Calculate month label column offsets
+    const monthFormatter = new Intl.DateTimeFormat("en", { month: "short" });
     const labels: { text: string; colIndex: number }[] = [];
     let lastMonth = -1;
     weeksList.forEach((week, colIndex) => {
@@ -87,7 +84,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
       const month = firstDayOfWeek.getMonth();
       if (month !== lastMonth) {
         labels.push({
-          text: format.dateTime(firstDayOfWeek, { month: "short" }),
+          text: monthFormatter.format(firstDayOfWeek),
           colIndex,
         });
         lastMonth = month;
@@ -95,7 +92,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
     });
 
     return { weeks: weeksList, monthLabels: labels };
-  }, [countMap, yearOffset, format]);
+  }, [countMap, yearOffset]);
 
   const rectSize = 10;
   const rectGap = 3;
@@ -119,15 +116,18 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
     dateObj: Date,
     count: number
   ) => {
-    const formattedDate = format.dateTime(dateObj, {
+    const formattedDate = new Intl.DateTimeFormat("en", {
       year: "numeric",
       month: "short",
       day: "numeric",
-    });
+    }).format(dateObj);
+
+    const reviewLabel =
+      count === 0 ? "No reviews" : count === 1 ? "1 review" : `${count} reviews`;
 
     setTooltip({
       targetElement: e.currentTarget,
-      content: t("heatmap_tooltip", { count, date: formattedDate }),
+      content: `${reviewLabel} on ${formattedDate}`,
       visible: true,
     });
   };
@@ -193,7 +193,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
     <Card className="bg-background/40 backdrop-blur-md border-muted/30 relative">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
-          {t("study_calendar")}
+          Study Calendar
         </CardTitle>
         <div className="flex items-center gap-1">
           <Button
@@ -205,7 +205,9 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="text-xs font-medium tabular-nums min-w-[70px] text-center">
-            {yearOffset === 0 ? t("past_year") : t("years_ago", { count: yearOffset })}
+            {yearOffset === 0
+              ? "Past Year"
+              : `${yearOffset} ${yearOffset === 1 ? "year ago" : "years ago"}`}
           </span>
           <Button
             variant="outline"
@@ -226,7 +228,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
             ref={containerRef}
             className="w-full overflow-x-auto scrollbar-none pb-2 pt-1 select-none outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-md"
             tabIndex={0}
-            aria-label={t("study_calendar")}
+            aria-label="Study Calendar"
           >
             <svg
               width={gridWidth}
@@ -290,7 +292,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
                 size="icon"
                 className="h-7 w-7 rounded-full shadow-sm border-muted/50 pointer-events-auto bg-background/90 backdrop-blur-sm transition-opacity duration-200"
                 onClick={() => handleScroll("left")}
-                aria-label={t("scroll_left")}
+                aria-label="Scroll left"
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
@@ -305,7 +307,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
                 size="icon"
                 className="h-7 w-7 rounded-full shadow-sm border-muted/50 pointer-events-auto bg-background/90 backdrop-blur-sm transition-opacity duration-200"
                 onClick={() => handleScroll("right")}
-                aria-label={t("scroll_right")}
+                aria-label="Scroll right"
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>

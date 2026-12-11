@@ -18,8 +18,7 @@ import { getGooglePickerConfig } from "@/actions/integrations";
 import { mapGoogleDriveAudioAction } from "@/actions/audio";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
-import { translateError } from "@/lib/i18n/utils";
+import { formatError } from "@/lib/errors";
 import type { StudyCard, ConfidenceRating, CardAudio } from "@/types";
 
 type GoogleSdk = {
@@ -183,9 +182,6 @@ export function StudySessionClient({
   courseBackUrl,
 }: StudySessionClientProps) {
   const router = useRouter();
-  const t = useTranslations("study.session");
-  const tRoot = useTranslations();
-  const tCommon = useTranslations("common");
 
   const [state, dispatch] = useReducer(sessionReducer, {
     cards: initialCards,
@@ -378,7 +374,7 @@ export function StudySessionClient({
       });
 
       if ("error" in result && result.error) {
-        toast.error(translateError(result.error, tRoot));
+        toast.error(formatError(result.error));
         dispatch({ type: "SET_SUBMITTING", isSubmitting: false });
         return;
       }
@@ -391,11 +387,11 @@ export function StudySessionClient({
       });
       cardStartRef.current = Date.now();
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       dispatch({ type: "SET_SUBMITTING", isSubmitting: false });
     }
-  }, [currentCard, state.isSubmitting, sessionId, tRoot, tCommon]);
+  }, [currentCard, state.isSubmitting, sessionId]);
 
   // Session options triggers
   const handleEditCard = async () => {
@@ -416,12 +412,12 @@ export function StudySessionClient({
           back: editBack,
           audios: res.data?.audios,
         });
-        toast.success(t("toast_edit_success"));
+        toast.success("Card updated successfully.");
         setDeletedAudioIds([]);
         setEditOpen(false);
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsActionPending(false);
     }
@@ -436,12 +432,12 @@ export function StudySessionClient({
         toast.error(res.error);
       } else {
         dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
-        toast.success(t("toast_suspend_success"));
+        toast.success("Card suspended and removed from session.");
         setConfirmSuspendOpen(false);
         cardStartRef.current = Date.now();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsActionPending(false);
     }
@@ -456,12 +452,12 @@ export function StudySessionClient({
         toast.error(res.error);
       } else {
         dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
-        toast.success(t("toast_delete_success"));
+        toast.success("Card deleted and removed from session.");
         setConfirmDeleteOpen(false);
         cardStartRef.current = Date.now();
       }
     } catch {
-      toast.error(tCommon("toast_save_failed"));
+      toast.error("Save failed");
     } finally {
       setIsActionPending(false);
     }
@@ -486,11 +482,11 @@ export function StudySessionClient({
   async function handleStudyMore() {
     const result = await addMoreNewCards(deckId);
     if ("error" in result && result.error) {
-      toast.error(translateError(result.error, tRoot));
+      toast.error(formatError(result.error));
       return;
     }
     if (!result.cards.length) {
-      toast.info(t("no_more_new_cards"));
+      toast.info("No more new cards available");
       return;
     }
     dispatch({ type: "APPEND_CARDS", cards: result.cards });
@@ -535,22 +531,22 @@ export function StudySessionClient({
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground shrink-0">
                 <MoreVertical className="h-4.5 w-4.5" />
-                <span className="sr-only">{t("options_tooltip")}</span>
+                <span className="sr-only">Card options</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setEditOpen(true)}>
                 <Edit className="h-4 w-4 mr-2" />
-                {t("edit_card")}
+                Edit Card
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setConfirmSuspendOpen(true)} className="text-orange-600 dark:text-orange-400">
                 <Pause className="h-4 w-4 mr-2" />
-                {t("suspend_card")}
+                Suspend Card
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setConfirmDeleteOpen(true)} className="text-red-600 dark:text-red-400">
                 <Trash2 className="h-4 w-4 mr-2" />
-                {t("delete_card")}
+                Delete Card
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -581,17 +577,11 @@ export function StudySessionClient({
               <ClassicButtons onRate={handleRate} disabled={state.isSubmitting} />
             )}
             <p className="text-center text-xs text-muted-foreground mt-3">
-              {t.rich("keyboard_help", {
-                space: (chunks) => <kbd className="font-mono bg-muted px-1 rounded">{chunks}</kbd>,
-                keys: () => (
-                  <>
-                    <kbd className="font-mono bg-muted px-1 rounded">1</kbd>{" "}
-                    <kbd className="font-mono bg-muted px-1 rounded">2</kbd>{" "}
-                    <kbd className="font-mono bg-muted px-1 rounded">3</kbd>{" "}
-                    <kbd className="font-mono bg-muted px-1 rounded">4</kbd>
-                  </>
-                )
-              })}
+              Keyboard: <kbd className="font-mono bg-muted px-1 rounded">Space</kbd> to flip ·{" "}
+              <kbd className="font-mono bg-muted px-1 rounded">1</kbd>{" "}
+              <kbd className="font-mono bg-muted px-1 rounded">2</kbd>{" "}
+              <kbd className="font-mono bg-muted px-1 rounded">3</kbd>{" "}
+              <kbd className="font-mono bg-muted px-1 rounded">4</kbd> to rate
             </p>
           </div>
         )}
@@ -604,8 +594,8 @@ export function StudySessionClient({
               onClick={handleFlip}
               className="px-10 animate-in fade-in duration-200"
             >
-              {t("show_answer")}
-              <span className="ml-2 text-xs opacity-60 font-mono">{t("keyboard_space")}</span>
+              Show Answer
+              <span className="ml-2 text-xs opacity-60 font-mono">Space</span>
             </Button>
           </div>
         )}
@@ -615,11 +605,11 @@ export function StudySessionClient({
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent onInteractOutside={(e) => e.preventDefault()} className="max-h-[90vh] overflow-y-auto md:max-w-2xl w-full flex flex-col scrollbar-thin">
           <DialogHeader className="shrink-0">
-            <DialogTitle>{t("edit_modal_title")}</DialogTitle>
+            <DialogTitle>Edit Flashcard</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="front">{t("edit_modal_front")}</Label>
+              <Label htmlFor="front">Front text</Label>
               <RichTextEditor
                 content={editFront}
                 onChange={setEditFront}
@@ -640,7 +630,7 @@ export function StudySessionClient({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="back">{t("edit_modal_back")}</Label>
+              <Label htmlFor="back">Back text</Label>
               <RichTextEditor
                 content={editBack}
                 onChange={setEditBack}
@@ -663,11 +653,11 @@ export function StudySessionClient({
           </div>
           <DialogFooter className="shrink-0 pt-2">
             <Button variant="outline" onClick={() => setEditOpen(false)} disabled={isActionPending}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button onClick={handleEditCard} disabled={isActionPending || !editFront.trim()}>
               {isActionPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {t("edit_modal_save")}
+              Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -677,18 +667,18 @@ export function StudySessionClient({
       <Dialog open={confirmSuspendOpen} onOpenChange={setConfirmSuspendOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("suspend_card")}</DialogTitle>
+            <DialogTitle>Suspend Card</DialogTitle>
             <DialogDescription>
-              {tRoot("study.card_manager.bulk_actions.suspend_confirm_desc", { count: 1 })}
+              Are you sure you want to suspend 1 selected card? They will be excluded from all study sessions.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmSuspendOpen(false)} disabled={isActionPending}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button onClick={handleSuspendCard} disabled={isActionPending}>
               {isActionPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {t("suspend_card")}
+              Suspend Card
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -698,18 +688,18 @@ export function StudySessionClient({
       <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("delete_card")}</DialogTitle>
+            <DialogTitle>Delete Card</DialogTitle>
             <DialogDescription>
-              {tRoot("study.card_manager.bulk_actions.delete_confirm_desc", { count: 1 })}
+              Are you sure you want to permanently delete 1 selected card? This action is irreversible.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDeleteOpen(false)} disabled={isActionPending}>
-              {tCommon("cancel")}
+              Cancel
             </Button>
             <Button variant="destructive" onClick={handleDeleteCard} disabled={isActionPending}>
               {isActionPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {tCommon("delete")}
+              Delete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -726,17 +716,16 @@ function ClassicButtons({
   onRate: (pct: number) => void;
   disabled: boolean;
 }) {
-  const t = useTranslations("study.session");
   const buttons = [
-    { key: "again", pct: 10, className: "border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950" },
-    { key: "hard",  pct: 35, className: "border-orange-200 text-orange-600 hover:bg-orange-50 dark:border-orange-900 dark:text-orange-400 dark:hover:bg-orange-950" },
-    { key: "good",  pct: 65, className: "border-green-200 text-green-600 hover:bg-green-50 dark:border-green-900 dark:text-green-400 dark:hover:bg-green-950" },
-    { key: "easy",  pct: 90, className: "border-blue-200 text-blue-600 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950" },
+    { key: "again", label: "Again", pct: 10, className: "border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950" },
+    { key: "hard",  label: "Hard",  pct: 35, className: "border-orange-200 text-orange-600 hover:bg-orange-50 dark:border-orange-900 dark:text-orange-400 dark:hover:bg-orange-950" },
+    { key: "good",  label: "Good",  pct: 65, className: "border-green-200 text-green-600 hover:bg-green-50 dark:border-green-900 dark:text-green-400 dark:hover:bg-green-950" },
+    { key: "easy",  label: "Easy",  pct: 90, className: "border-blue-200 text-blue-600 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950" },
   ] as const;
 
   return (
     <div className="grid grid-cols-4 gap-2">
-      {buttons.map(({ key, pct, className }) => (
+      {buttons.map(({ key, label, pct, className }) => (
         <Button
           key={key}
           variant="outline"
@@ -744,7 +733,7 @@ function ClassicButtons({
           onClick={() => onRate(pct)}
           className={`h-12 text-sm font-medium ${className}`}
         >
-          {t(`rating.${key}`)}
+          {label}
         </Button>
       ))}
     </div>
