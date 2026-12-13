@@ -11,6 +11,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { UserMenu } from "@/components/layout/user-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import type { Profile } from "@/types";
 
@@ -102,7 +103,7 @@ function DashboardShellInner({
             <MobileSidebar profile={profile} dueCount={dueCount} />
             
             <div className="md:hidden">
-              <Link href="/dashboard" className="flex items-center gap-2 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
+              <Link href="/info" title="About Flashtar" className="flex items-center gap-2 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
                 <Sparkles className="h-5 w-5 text-primary" />
                 Flashtar
               </Link>
@@ -110,7 +111,13 @@ function DashboardShellInner({
             
             <div className="flex items-center gap-2 ml-auto">
               <ThemeToggle />
-              <UserMenu profile={profile} />
+              {profile ? (
+                <UserMenu profile={profile} />
+              ) : (
+                <Button size="sm" asChild>
+                  <Link href="/login">Sign In</Link>
+                </Button>
+              )}
             </div>
           </header>
           

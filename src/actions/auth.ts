@@ -48,7 +48,7 @@ export async function signIn(formData: FormData) {
 
   if (error) return { error: error.message };
 
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function signInWithGoogle() {
@@ -95,7 +95,7 @@ export async function updatePassword(formData: FormData) {
   const { error } = await supabase.auth.updateUser({ password });
 
   if (error) return { error: error.message };
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function changePassword(formData: FormData) {

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Plus, Search, Copy, Trash2, Layers } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -31,9 +32,11 @@ import { formatError } from "@/lib/errors";
 
 interface DecksPageClientProps {
   decks: Deck[];
+  isGuest?: boolean;
 }
 
-export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
+export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksPageClientProps) {
+  const router = useRouter();
   const [decks, setDecks] = useState(initialDecks);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -51,6 +54,10 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
   }, [decks, search, filter]);
 
   async function handleCreate(formData: FormData) {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     setCreating(true);
     const result = await createDeck({
       name: formData.get("name") as string,
@@ -71,6 +78,10 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
   }
 
   async function handleDuplicate(deckId: string) {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     const result = await duplicateDeck(deckId);
     if (result.error) {
       toast.error(formatError(result.error));
@@ -83,6 +94,10 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
   }
 
   async function handleDelete(deckId: string) {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     if (!confirm("Are you sure you want to delete this deck?")) return;
     const result = await deleteDeck(deckId);
     if (result.error) {
@@ -100,32 +115,39 @@ export function DecksPageClient({ decks: initialDecks }: DecksPageClientProps) {
             <h1 className="text-2xl md:text-3xl font-bold font-display uppercase tracking-wider">My Decks</h1>
             <p className="text-xs text-muted-foreground font-display uppercase tracking-wider font-semibold">{`${decks.length} ${decks.length === 1 ? "deck" : "decks"}`}</p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="mr-2 h-4 w-4" />
-                New Deck
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle className="font-display uppercase tracking-wider">Create New Deck</DialogTitle>
-              </DialogHeader>
-              <form action={handleCreate} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Deck Name</Label>
-                  <Input id="name" name="name" required placeholder="My Flashcards" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="description">Description (optional)</Label>
-                  <Textarea id="description" name="description" placeholder="What is this deck about?" />
-                </div>
-                <Button type="submit" className="w-full" disabled={creating}>
-                  {creating ? "Creating..." : "Create Deck"}
+          {isGuest ? (
+            <Button onClick={() => router.push("/login")}>
+              <Plus className="mr-2 h-4 w-4" />
+              New Deck
+            </Button>
+          ) : (
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="mr-2 h-4 w-4" />
+                  New Deck
                 </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle className="font-display uppercase tracking-wider">Create New Deck</DialogTitle>
+                </DialogHeader>
+                <form action={handleCreate} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Deck Name</Label>
+                    <Input id="name" name="name" required placeholder="My Flashcards" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="description">Description (optional)</Label>
+                    <Textarea id="description" name="description" placeholder="What is this deck about?" />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={creating}>
+                    {creating ? "Creating..." : "Create Deck"}
+                  </Button>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4">

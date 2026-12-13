@@ -1,8 +1,14 @@
-import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getProfile } from "@/lib/queries/user";
-import { getSelectorDecks, getStatsDashboardData } from "@/actions/stats";
+import {
+  getSelectorDecks,
+  getStatsDashboardData,
+  type StreakStats,
+  type SummaryStats,
+  type CalendarDay,
+  type FutureDueBucket,
+} from "@/actions/stats";
 import { StatsHeader } from "@/components/stats/stats-header";
 import { StatsDeckSelector } from "@/components/stats/stats-deck-selector";
 import { StudyCalendar } from "@/components/stats/study-calendar";
@@ -13,20 +19,29 @@ export const metadata = {
 };
 
 export default async function StatsGlobalPage() {
-  const [profile, decks] = await Promise.all([
-    getProfile(),
-    getSelectorDecks(),
-  ]);
+  const profile = await getProfile();
 
-  if (!profile) redirect("/login");
+  let decks: Awaited<ReturnType<typeof getSelectorDecks>> = [];
+  let streak: StreakStats = { currentStreak: 0, longestStreak: 0 };
+  let summary: SummaryStats = { totalStudied: 0, totalTimeMs: 0, averageRetention: 0 };
+  let calendar: CalendarDay[] = [];
+  let futureDue: FutureDueBucket[] = [];
 
-  const cookieStore = await cookies();
-  const timezone = cookieStore.get("USER_TIMEZONE")?.value || "UTC";
+  if (profile) {
+    const cookieStore = await cookies();
+    const timezone = cookieStore.get("USER_TIMEZONE")?.value || "UTC";
 
-  const { streak, summary, calendar, futureDue } = await getStatsDashboardData(
-    null,
-    timezone
-  );
+    const [selectorDecks, statsData] = await Promise.all([
+      getSelectorDecks(),
+      getStatsDashboardData(null, timezone),
+    ]);
+
+    decks = selectorDecks;
+    streak = statsData.streak;
+    summary = statsData.summary;
+    calendar = statsData.calendar;
+    futureDue = statsData.futureDue;
+  }
 
   return (
     <DashboardShell currentPath="/stats" profile={profile}>

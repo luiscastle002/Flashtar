@@ -49,6 +49,7 @@ interface SettingsClientProps {
     source_details?: unknown;
   }>;
   hasQuotaExceeded: boolean;
+  isGuest?: boolean;
 }
 
 export function SettingsClient({ 
@@ -56,7 +57,8 @@ export function SettingsClient({
   googleConnection,
   audioUsage,
   audioHistory,
-  hasQuotaExceeded
+  hasQuotaExceeded,
+  isGuest = false
 }: SettingsClientProps) {
   const formatDate = (dateStr: string) => {
     try {
@@ -105,14 +107,19 @@ export function SettingsClient({
   }, [profile]);
 
   useEffect(() => {
+    if (isGuest) return;
     getGoogleAvatar().then((url) => setGoogleAvatarUrl(url));
-  }, []);
+  }, [isGuest]);
 
   const initials = currentProfile?.full_name
     ? currentProfile.full_name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
     : currentProfile?.email?.slice(0, 2).toUpperCase() ?? "U";
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -177,6 +184,10 @@ export function SettingsClient({
   }
 
   async function handleRemoveAvatar() {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     setAvatarUploading(true);
     try {
       const res = await resetToGoogleAvatar();
@@ -197,6 +208,10 @@ export function SettingsClient({
   }
 
   async function handleUseGoogleAvatar() {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     if (!googleAvatarUrl) {
       toast.error("No Google profile photo available.");
       return;
@@ -221,17 +236,10 @@ export function SettingsClient({
   }
 
   useEffect(() => {
-    // Paddle SDK initialization commented out to hide Paddle scripts from settings UI
-    /*
-    if (env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN) {
-      initializePaddle({
-        environment: env.NEXT_PUBLIC_PADDLE_ENV,
-        token: env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN,
-      }).then((p) => {
-        if (p) setPaddle(p);
-      });
+    if (isGuest) {
+      setCheckingUser(false);
+      return;
     }
-    */
 
     const supabase = createClient();
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -241,10 +249,14 @@ export function SettingsClient({
       }
       setCheckingUser(false);
     });
-  }, []);
+  }, [isGuest]);
 
   async function handleEmailChange(e: React.FormEvent) {
     e.preventDefault();
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     if (!newEmail) return;
     setEmailLoading(true);
     try {
@@ -266,6 +278,10 @@ export function SettingsClient({
 
   async function handlePasswordChange(e: React.FormEvent) {
     e.preventDefault();
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     if (newPassword.length < 8) {
       toast.error("New password must be at least 8 characters.");
       return;
@@ -302,6 +318,10 @@ export function SettingsClient({
   const [googleLoading, setGoogleLoading] = useState<"connect" | "disconnect" | "re-sync" | null>(null);
 
   async function handleGoogleConnect() {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     setGoogleLoading("connect");
     try {
       const res = await getGoogleAuthUrl();
@@ -320,6 +340,10 @@ export function SettingsClient({
   }
 
   async function handleGoogleDisconnect() {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     if (!window.confirm("Delete?")) return;
     setGoogleLoading("disconnect");
     try {
@@ -339,6 +363,10 @@ export function SettingsClient({
   }
 
   async function handleGoogleReSync() {
+    if (isGuest) {
+      router.push("/login");
+      return;
+    }
     setGoogleLoading("re-sync");
     try {
       const res = await reSyncFailedUploads();
@@ -409,7 +437,7 @@ export function SettingsClient({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => (isGuest ? router.push("/login") : fileInputRef.current?.click())}
                         disabled={avatarUploading}
                       >
                         Replace Photo
@@ -430,7 +458,7 @@ export function SettingsClient({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => (isGuest ? router.push("/login") : fileInputRef.current?.click())}
                       disabled={avatarUploading}
                     >
                       Upload Photo

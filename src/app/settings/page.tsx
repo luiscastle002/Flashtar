@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { SettingsClient } from "@/components/settings/settings-client";
 import { 
   getCurrentUser, 
@@ -12,15 +11,27 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
 
-  const [profile, googleConnection, audioUsage, audioHistory, hasQuotaExceeded] = await Promise.all([
-    getProfile(),
-    getGoogleDriveConnection(user.id),
-    getOrCreateAudioUsage(user.id),
-    getAudioUsageHistory(user.id),
-    hasQuotaExceededJobs(user.id),
-  ]);
+  let profile = null;
+  let googleConnection = null;
+  let audioUsage = null;
+  let audioHistory: Awaited<ReturnType<typeof getAudioUsageHistory>> = [];
+  let hasQuotaExceeded = false;
+
+  if (user) {
+    const [p, g, u, h, q] = await Promise.all([
+      getProfile(),
+      getGoogleDriveConnection(user.id),
+      getOrCreateAudioUsage(user.id),
+      getAudioUsageHistory(user.id),
+      hasQuotaExceededJobs(user.id),
+    ]);
+    profile = p;
+    googleConnection = g;
+    audioUsage = u;
+    audioHistory = h;
+    hasQuotaExceeded = q;
+  }
 
   return (
     <DashboardShell currentPath="/settings" profile={profile}>
@@ -30,6 +41,7 @@ export default async function SettingsPage() {
         audioUsage={audioUsage ?? null}
         audioHistory={audioHistory ?? []}
         hasQuotaExceeded={hasQuotaExceeded}
+        isGuest={!user}
       />
     </DashboardShell>
   );

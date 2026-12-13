@@ -48,7 +48,7 @@ export default async function DashboardPage() {
             </Link>
           </Button>
           <Button variant="outline" size="lg" asChild>
-            <Link href="/study">Self Study</Link>
+            <Link href="/">Study Decks</Link>
           </Button>
         </div>
 
@@ -65,9 +65,9 @@ export default async function DashboardPage() {
             <Card>
               <CardContent className="py-12 text-center">
                 <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground mb-4">No decks yet. Generate your first deck with AI!</p>
+                <p className="text-muted-foreground mb-4">No decks yet. Create your first deck to start studying!</p>
                 <Button asChild>
-                  <Link href="/decks">View All Decks</Link>
+                  <Link href={profile ? "/decks" : "/login"}>{profile ? "View All Decks" : "Sign In to Get Started"}</Link>
                 </Button>
               </CardContent>
             </Card>

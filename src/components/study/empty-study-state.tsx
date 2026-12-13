@@ -1,22 +1,22 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { CreateStudyDeckButton } from "@/components/study/create-study-deck-button";
 
-export function EmptyStudyState() {
-  return (
-    <div className="relative flex flex-col justify-between w-full min-h-[calc(100vh-12.5rem)] rounded-3xl border-2 border-dashed border-slate-700/70 bg-slate-950/20 p-6 sm:p-10">
-      {/* Top balance spacer so the + button sits dead-center vertically on desktop */}
-      <div className="hidden sm:block sm:flex-1" aria-hidden="true" />
+interface EmptyStudyStateProps {
+  isGuest?: boolean;
+}
 
-      {/* Center Interactive + Button */}
-      <div className="flex flex-1 items-center justify-center py-8 sm:py-4">
-        <CreateStudyDeckButton
-          trigger={
-            <button
-              type="button"
-              aria-label="Create a new study deck"
-              className="group relative flex items-center justify-center rounded-3xl p-2 cursor-pointer transition-transform duration-300 ease-out hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/80 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
-            >
+export function EmptyStudyState({ isGuest = false }: EmptyStudyStateProps) {
+  const router = useRouter();
+
+  const plusTriggerButton = (
+    <button
+      type="button"
+      onClick={isGuest ? () => router.push("/login") : undefined}
+      aria-label="Create a new study deck"
+      className="group relative flex items-center justify-center rounded-3xl p-2 cursor-pointer transition-transform duration-300 ease-out hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/80 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+    >
               {/* Subtle blue hover glow behind the + silhouette */}
               <span
                 aria-hidden="true"
@@ -173,9 +173,21 @@ export function EmptyStudyState() {
                   Deck
                 </text>
               </svg>
-            </button>
-          }
-        />
+    </button>
+  );
+
+  return (
+    <div className="relative flex flex-col justify-between w-full min-h-[calc(100vh-12.5rem)] rounded-3xl border-2 border-dashed border-slate-700/70 bg-slate-950/20 p-6 sm:p-10">
+      {/* Top balance spacer so the + button sits dead-center vertically on desktop */}
+      <div className="hidden sm:block sm:flex-1" aria-hidden="true" />
+
+      {/* Center Interactive + Button */}
+      <div className="flex flex-1 items-center justify-center py-8 sm:py-4">
+        {isGuest ? (
+          plusTriggerButton
+        ) : (
+          <CreateStudyDeckButton trigger={plusTriggerButton} />
+        )}
       </div>
 
       {/* Bottom-Left Copy (padded right to leave room for the floating companion) */}

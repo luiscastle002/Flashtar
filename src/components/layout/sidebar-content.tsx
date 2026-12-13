@@ -33,10 +33,11 @@ export function SidebarContent({
     icon: React.ComponentType<{ className?: string }>,
     key: string
   ) => {
-    // Exact match for dashboard/study, prefix check for others
-    const isActive = href === "/dashboard" || href === "/study"
-      ? pathname === href
-      : pathname.startsWith(href);
+    // Study matches both "/" and "/study/*"
+    const isActive =
+      href === "/"
+        ? pathname === "/" || pathname === "/study" || pathname.startsWith("/study/")
+        : pathname === href || pathname.startsWith(`${href}/`);
     const Icon = icon;
 
     const badgeCount = key === "study" ? dueCount : null;
