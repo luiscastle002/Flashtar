@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,9 +37,10 @@ const COLOR_PRESETS = [
 
 interface CreateStudyDeckButtonProps {
   className?: string;
+  trigger?: ReactNode;
 }
 
-export function CreateStudyDeckButton({ className }: CreateStudyDeckButtonProps) {
+export function CreateStudyDeckButton({ className, trigger }: CreateStudyDeckButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -169,10 +170,12 @@ export function CreateStudyDeckButton({ className }: CreateStudyDeckButtonProps)
       }
     }}>
       <DialogTrigger asChild>
-        <Button className={className}>
-          <Plus className="h-4 w-4 mr-1.5" />
-          New Deck
-        </Button>
+        {trigger ?? (
+          <Button className={className}>
+            <Plus className="h-4 w-4 mr-1.5" />
+            New Deck
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

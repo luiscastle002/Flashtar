@@ -1,17 +1,17 @@
 import { redirect } from "next/navigation";
 import { BookOpen } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { getStudyDecks, getDeckDueCounts } from "@/actions/study-decks";
 import { StudyDeckCard } from "@/components/study/study-deck-card";
 import { CreateStudyDeckButton } from "@/components/study/create-study-deck-button";
+import { EmptyStudyState } from "@/components/study/empty-study-state";
 import { pluralize } from "@/lib/utils";
 
 export const metadata = {
   title: "Study Decks — Flashtar",
   description:
-    "Create a study deck and import flashcards from your AI-generated decks to start studying with spaced repetition.",
+    "Create a study deck or import flashcards to start studying with spaced repetition.",
 };
 
 export default async function StudyPage() {
@@ -36,9 +36,11 @@ export default async function StudyPage() {
 
   const totalDue = decksWithDue.reduce((sum, d) => sum + (d.due_count ?? 0), 0);
 
+  const isEmpty = decksWithDue.length === 0;
+
   return (
     <DashboardShell currentPath="/study" profile={profile}>
-      <div className="space-y-8 max-w-5xl">
+      <div className={isEmpty ? "space-y-6 w-full" : "space-y-8 max-w-5xl"}>
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -52,14 +54,16 @@ export default async function StudyPage() {
                 : "You're all caught up for today 🎉"}
             </p>
           </div>
-          <CreateStudyDeckButton
-            className="shrink-0"
-          />
+          {!isEmpty && (
+            <CreateStudyDeckButton
+              className="shrink-0"
+            />
+          )}
         </div>
 
         {/* Decks grid */}
-        {decksWithDue.length === 0 ? (
-          <EmptyState />
+        {isEmpty ? (
+          <EmptyStudyState />
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {decksWithDue.map((deck) => (
@@ -69,22 +73,5 @@ export default async function StudyPage() {
         )}
       </div>
     </DashboardShell>
-  );
-}
-
-function EmptyState() {
-  return (
-    <Card>
-      <CardContent className="py-16 text-center">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 mb-5">
-          <BookOpen className="h-8 w-8 text-primary" />
-        </div>
-        <h2 className="text-xl font-semibold font-display tracking-tight mb-2">No study decks yet</h2>
-        <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
-          Create a study deck and import flashcards from your AI-generated decks to start studying with spaced repetition.
-        </p>
-        <CreateStudyDeckButton />
-      </CardContent>
-    </Card>
   );
 }
