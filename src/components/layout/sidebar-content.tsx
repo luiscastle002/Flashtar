@@ -50,8 +50,8 @@ export function SidebarContent({
         className={cn(
           "flex items-center rounded-lg px-3 py-2 text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isActive
-            ? "bg-primary/10 text-primary font-medium"
-            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            ? "bg-zinc-900/10 text-zinc-950 border border-zinc-400/40 dark:bg-zinc-800/70 dark:text-zinc-100 dark:border-zinc-500/40 font-medium"
+            : "text-muted-foreground border border-transparent hover:bg-accent hover:text-accent-foreground"
         )}
       >
         <div className={cn("flex items-center w-full", showCollapsed ? "justify-center" : "gap-3")}>

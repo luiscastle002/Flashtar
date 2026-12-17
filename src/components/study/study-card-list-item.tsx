@@ -126,10 +126,10 @@ export const StudyCardListItem = memo(function StudyCardListItem({
       aria-pressed={checked}
       className={cn(
         "flex items-start gap-4 px-4 py-3 transition-all duration-200 cursor-pointer select-none group",
-        "hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 rounded-md",
+        "hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-offset-1 rounded-md",
         "border-l-4",
         checked
-          ? "bg-indigo-50/50 dark:bg-indigo-950/20 border-l-indigo-500"
+          ? "bg-zinc-100/80 dark:bg-zinc-800/50 border-l-zinc-500 dark:border-l-zinc-300"
           : card.is_flagged
             ? "border-l-amber-400 bg-amber-50/10 dark:bg-amber-950/5"
             : "border-l-transparent hover:border-l-muted-foreground/20"

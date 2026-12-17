@@ -339,7 +339,7 @@ export function BlackHoleCompanion() {
         >
           {status === "success" ? (
             <div className="flex flex-col items-center text-center py-6 animate-in fade-in duration-300">
-              <Sparkle className="w-8 h-8 text-indigo-400 fill-indigo-400/20 animate-pulse mb-3" />
+              <Sparkle className="w-8 h-8 text-zinc-200 fill-zinc-200/20 animate-pulse mb-3" />
               <h3 className="text-sm font-semibold text-white mb-1">
                 Thanks. I&apos;ll keep this safe.
               </h3>
@@ -377,7 +377,7 @@ export function BlackHoleCompanion() {
                 onChange={(e) => setFeedback(e.target.value)}
                 placeholder={TEXTAREA_PLACEHOLDERS[placeholderIndex - 1] ?? TEXTAREA_PLACEHOLDERS[0]}
                 disabled={isSubmitting}
-                className="w-full min-h-[90px] max-h-[160px] p-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-100 text-xs placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all resize-y"
+                className="w-full min-h-[90px] max-h-[160px] p-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-100 text-xs placeholder-zinc-500 focus:outline-none focus:border-zinc-400/60 focus:ring-1 focus:ring-zinc-400/40 transition-all resize-y"
               />
 
               {error && (
@@ -389,7 +389,7 @@ export function BlackHoleCompanion() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md active:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-zinc-200 hover:bg-white text-zinc-950 text-xs font-semibold shadow-md active:bg-zinc-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-300"
               >
                 {isSubmitting ? (
                   <>
@@ -420,8 +420,8 @@ export function BlackHoleCompanion() {
           className={cn(
             "absolute inset-2 rounded-full transition-all duration-700 bg-gradient-to-r pointer-events-none",
             status === "absorbing"
-              ? "scale-[1.8] opacity-100 from-indigo-500/60 to-pink-500/60 blur-xl shadow-[0_0_40px_15px_rgba(168,85,247,0.4)]"
-              : "scale-100 opacity-60 from-indigo-600/30 to-purple-600/30 blur-md"
+              ? "scale-[1.8] opacity-100 from-zinc-200/55 to-zinc-500/55 blur-xl shadow-[0_0_40px_15px_rgba(228,228,231,0.28)]"
+              : "scale-100 opacity-60 from-zinc-300/25 to-zinc-600/25 blur-md"
           )}
           style={{
             animation: reducedMotion || status === "absorbing" ? "none" : "aura-pulse 4s ease-in-out infinite",

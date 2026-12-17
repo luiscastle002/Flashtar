@@ -147,8 +147,8 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
                     rx={3}
                     className={`transition-all duration-300 cursor-pointer ${
                       item.count > 0
-                        ? "fill-primary/80 hover:fill-primary"
-                        : "fill-muted/20 hover:fill-muted/30"
+                        ? "fill-zinc-700 hover:fill-zinc-950 dark:fill-zinc-300 dark:hover:fill-white"
+                        : "fill-zinc-200 hover:fill-zinc-300 dark:fill-zinc-800/70 dark:hover:fill-zinc-700"
                     }`}
                     onMouseEnter={(e) => handleMouseEnter(e, item.count, fullLabel)}
                     onMouseLeave={handleMouseLeave}

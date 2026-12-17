@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "font-display bg-primary/10 border border-primary/30 text-primary backdrop-blur-md shadow-[0_0_12px_rgba(99,102,241,0.15)] hover:bg-foreground hover:text-background hover:border-foreground hover:-translate-y-0.5 hover:shadow-[0_0_20px_rgba(var(--foreground),0.3)] transition-all duration-300",
+        default: "font-display bg-primary/10 border border-primary/30 text-primary dark:bg-white/10 dark:border-zinc-500/40 dark:text-zinc-100 backdrop-blur-md shadow-[0_0_12px_rgba(228,228,231,0.12)] hover:bg-foreground hover:text-background hover:border-foreground hover:-translate-y-0.5 hover:shadow-[0_0_20px_rgba(228,228,231,0.22)] transition-all duration-300",
         destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline: "font-display border border-border bg-background shadow-sm hover:bg-accent hover:text-accent-foreground hover:-translate-y-0.5 transition-all duration-300",
         secondary: "font-display bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80 hover:-translate-y-0.5 transition-all duration-300",

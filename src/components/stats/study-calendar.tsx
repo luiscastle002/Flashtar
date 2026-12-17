@@ -104,11 +104,11 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
   const gridHeight = 7 * (rectSize + rectGap) + labelHeight + 4;
 
   const getIntensityClass = (count: number) => {
-    if (count === 0) return "fill-muted/20 hover:fill-muted/30 dark:fill-muted/10 dark:hover:fill-muted/20";
-    if (count <= 10) return "fill-primary/20 hover:fill-primary/30";
-    if (count <= 30) return "fill-primary/50 hover:fill-primary/60";
-    if (count <= 60) return "fill-primary/80 hover:fill-primary/90";
-    return "fill-primary";
+    if (count === 0) return "fill-zinc-200 hover:fill-zinc-300 dark:fill-zinc-900 dark:hover:fill-zinc-800";
+    if (count <= 10) return "fill-zinc-300 hover:fill-zinc-400 dark:fill-zinc-700 dark:hover:fill-zinc-600";
+    if (count <= 30) return "fill-zinc-500 hover:fill-zinc-600 dark:fill-zinc-500 dark:hover:fill-zinc-400";
+    if (count <= 60) return "fill-zinc-700 hover:fill-zinc-800 dark:fill-zinc-300 dark:hover:fill-zinc-200";
+    return "fill-zinc-950 dark:fill-white";
   };
 
   const handleMouseEnter = (
@@ -318,11 +318,11 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
         {/* Legend */}
         <div className="flex items-center justify-end gap-1.5 mt-2 text-[10px] text-muted-foreground">
           <span>Less</span>
-          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-muted/20 dark:bg-muted/10" />
-          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-primary/20" />
-          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-primary/50" />
-          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-primary/80" />
-          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-primary" />
+          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-zinc-200 dark:bg-zinc-900" />
+          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-zinc-300 dark:bg-zinc-700" />
+          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-zinc-500 dark:bg-zinc-500" />
+          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-zinc-700 dark:bg-zinc-300" />
+          <div className="w-2.5 h-2.5 rounded-[1.5px] bg-zinc-950 dark:bg-white" />
           <span>More</span>
         </div>
 

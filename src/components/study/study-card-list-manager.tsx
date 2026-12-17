@@ -573,10 +573,10 @@ export function StudyCardListManager({
 
       {/* Bulk actions status panel */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-2xl flex items-center justify-between px-4 py-3 bg-indigo-50/95 dark:bg-indigo-950/95 backdrop-blur-md border border-indigo-200 dark:border-indigo-900/50 rounded-xl shadow-lg shadow-indigo-500/10 animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-2xl flex items-center justify-between px-4 py-3 bg-zinc-100/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-300 dark:border-zinc-700 rounded-xl shadow-lg shadow-black/20 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="flex items-center gap-3">
-            <ShieldAlert className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span className="text-sm font-medium text-indigo-800 dark:text-indigo-300">
+            <ShieldAlert className="h-4 w-4 text-zinc-700 dark:text-zinc-200 shrink-0" />
+            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
               {`${selectedIds.size} ${selectedIds.size === 1 ? "card selected" : "cards selected"}`}
             </span>
           </div>
@@ -584,7 +584,7 @@ export function StudyCardListManager({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 border-indigo-300 text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300"
+              className="h-8 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800"
               onClick={handleOpenEdit}
               disabled={isMutating}
             >
@@ -595,7 +595,7 @@ export function StudyCardListManager({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 border-indigo-300 text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300"
+                className="h-8 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                 onClick={() => setConfirmUnsuspendOpen(true)}
                 disabled={isMutating}
               >
@@ -606,7 +606,7 @@ export function StudyCardListManager({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 border-indigo-300 text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300"
+                className="h-8 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                 onClick={() => setConfirmSuspendOpen(true)}
                 disabled={isMutating}
               >

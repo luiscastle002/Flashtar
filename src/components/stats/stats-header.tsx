@@ -58,8 +58,8 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
         {/* Retention */}
         <Card className="bg-background/40 backdrop-blur-md border-muted/30">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 shrink-0">
-              <Brain className="h-5 w-5 text-blue-500" />
+            <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0">
+              <Brain className="h-5 w-5" />
             </div>
             <div>
               <p className="text-[10px] text-muted-foreground font-display uppercase tracking-wider font-semibold">Average Retention</p>

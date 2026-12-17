@@ -136,8 +136,8 @@ export const SpaceBackgroundCanvas: React.FC = () => {
         xRatio: 0.25,
         yRatio: 0.35,
         radiusRatio: 0.45,
-        colorRGB: "99, 102, 241", // Indigo-500
-        colorAlpha: 0.04,
+        colorRGB: "228, 228, 231", // Zinc-200 (silver)
+        colorAlpha: 0.035,
         angle: Math.random() * Math.PI * 2,
         speed: 0.0001,
         pulsePhase: Math.random() * Math.PI * 2,
@@ -147,7 +147,7 @@ export const SpaceBackgroundCanvas: React.FC = () => {
         xRatio: 0.75,
         yRatio: 0.65,
         radiusRatio: 0.5,
-        colorRGB: "6, 182, 212", // Cyan-500
+        colorRGB: "161, 161, 170", // Zinc-400 (metallic gray)
         colorAlpha: 0.03,
         angle: Math.random() * Math.PI * 2,
         speed: 0.00008,
@@ -158,7 +158,7 @@ export const SpaceBackgroundCanvas: React.FC = () => {
         xRatio: 0.5,
         yRatio: 0.5,
         radiusRatio: 0.35,
-        colorRGB: "139, 92, 246", // Violet-500
+        colorRGB: "212, 212, 216", // Zinc-300 (cool silver)
         colorAlpha: 0.03,
         angle: Math.random() * Math.PI * 2,
         speed: 0.00007,
@@ -379,11 +379,11 @@ export const SpaceBackgroundCanvas: React.FC = () => {
         );
 
         if (isLight) {
-          grad.addColorStop(0, `rgba(99, 102, 241, ${sStar.life * 0.25})`);
+          grad.addColorStop(0, `rgba(63, 63, 70, ${sStar.life * 0.25})`);
           grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         } else {
           grad.addColorStop(0, `rgba(255, 255, 255, ${sStar.life * 0.8})`);
-          grad.addColorStop(0.3, `rgba(165, 180, 252, ${sStar.life * 0.5})`);
+          grad.addColorStop(0.3, `rgba(212, 212, 216, ${sStar.life * 0.5})`);
           grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         }
 

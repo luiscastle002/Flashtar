@@ -493,10 +493,10 @@ export function SettingsClient({
         
         {/* Google Drive Storage (BYOS) Card */}
         <Card className="overflow-hidden border-primary/10 shadow-lg transition-all duration-300 hover:shadow-xl">
-          <div className="h-1.5 bg-gradient-to-r from-blue-500 via-green-500 to-yellow-500" />
+          <div className="h-1.5 bg-gradient-to-r from-zinc-500 via-zinc-200 to-zinc-500" />
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl">
-              <HardDrive className="h-5 w-5 text-blue-500" />
+              <HardDrive className="h-5 w-5 text-primary" />
               Google Drive Storage (BYOS)
             </CardTitle>
             <CardDescription className="text-sm">
@@ -566,7 +566,7 @@ export function SettingsClient({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-border/80 p-6 text-center space-y-4 bg-muted/10">
-                <div className="mx-auto w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
+                <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                   <HardDrive className="h-6 w-6" />
                 </div>
                 <div className="space-y-1">
@@ -578,7 +578,7 @@ export function SettingsClient({
                 <Button 
                   onClick={handleGoogleConnect} 
                   disabled={googleLoading !== null}
-                  className="bg-blue-600 hover:bg-blue-500 text-white font-medium shadow-md shadow-blue-500/20 transition-all gap-2"
+                  className="gap-2"
                 >
                   {googleLoading === "connect" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -596,7 +596,7 @@ export function SettingsClient({
         <Card className="overflow-hidden shadow-lg transition-all duration-300 hover:shadow-xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl">
-              <CreditCard className="h-5 w-5 text-indigo-500" />
+              <CreditCard className="h-5 w-5 text-primary" />
               Audio Character Credits
             </CardTitle>
             <CardDescription className="text-sm">
@@ -622,7 +622,7 @@ export function SettingsClient({
                           ? "bg-destructive" 
                           : audioUsage.used_this_month / audioUsage.monthly_limit > 0.8 
                             ? "bg-yellow-500" 
-                            : "bg-gradient-to-r from-indigo-500 to-purple-500"
+                            : "bg-gradient-to-r from-zinc-400 to-zinc-200 dark:from-zinc-400 dark:to-white"
                       }`}
                       style={{ width: `${Math.min(100, Math.max(0, (audioUsage.used_this_month / audioUsage.monthly_limit) * 100))}%` }}
                     />
