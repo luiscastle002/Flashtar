@@ -83,7 +83,7 @@ export function SidebarContent({
           <TooltipContent side="right" className="flex items-center gap-2">
             {label}
             {hasBadge && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500/20 text-red-300 px-1 text-[9px] font-bold">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 text-white px-1 text-[9px] font-bold">
                 {badgeCount}
               </span>
             )}

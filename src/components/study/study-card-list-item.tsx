@@ -38,9 +38,9 @@ export const StudyCardListItem = memo(function StudyCardListItem({
   const isLongPress = useRef(false);
 
   const stateLabels: Record<string, { label: string; className: string }> = {
-    new:       { label: "New",       className: "bg-muted text-muted-foreground" },
-    learn:     { label: "Learning",  className: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400" },
-    review:    { label: "Review",    className: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400" },
+    new:       { label: "New",       className: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-semibold" },
+    learn:     { label: "Learning",  className: "bg-red-600/90 text-white dark:bg-red-500/85 dark:text-white font-medium" },
+    review:    { label: "Review",    className: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
     suspended: { label: "Suspended", className: "bg-muted text-muted-foreground line-through" },
     buried:    { label: "Buried",    className: "bg-muted text-muted-foreground" },
     leech:     { label: "Leech",     className: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400" },

@@ -131,9 +131,9 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
             <div className="flex flex-col gap-1 mt-3">
               <div className="flex items-center gap-3 flex-wrap">
                 <Badge variant="outline">{totalCards} total {pluralize(totalCards, "card")}</Badge>
-                {newCount > 0 && <Badge variant="secondary">{newCount} new</Badge>}
-                {learnCount > 0 && <Badge className="bg-orange-500/10 text-orange-600 border-orange-200">{learnCount} learning</Badge>}
-                {reviewCount > 0 && <Badge className="bg-blue-500/10 text-blue-600 border-blue-200">{reviewCount} review</Badge>}
+                {newCount > 0 && <Badge className="bg-zinc-900 text-white border-transparent dark:bg-white dark:text-zinc-950 font-semibold">{newCount} new</Badge>}
+                {learnCount > 0 && <Badge className="bg-red-600/90 text-white border-transparent dark:bg-red-500/85 dark:text-white">{learnCount} learning</Badge>}
+                {reviewCount > 0 && <Badge className="bg-zinc-200 text-zinc-800 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700">{reviewCount} review</Badge>}
               </div>
               <div className="text-xs text-muted-foreground flex items-center gap-2 mt-2 flex-wrap">
                 <span>Created {formattedCreationDate}</span>
