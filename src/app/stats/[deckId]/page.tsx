@@ -43,7 +43,7 @@ export default async function StatsDeckPage({ params }: StatsDeckPageProps) {
 
   return (
     <DashboardShell currentPath="/stats" profile={profile}>
-      <div className="space-y-6 max-w-5xl">
+      <div className="w-full space-y-6 px-1 sm:px-2">
         {/* Header Summary */}
         <StatsHeader summary={summary} streak={streak} deckName={deck.name} />
 

@@ -19,6 +19,7 @@ import type { DeckStudySettings, StudyCard } from "@/types";
 import { getDeckIconUrl } from "@/lib/utils/image";
 import { formatDate, pluralize } from "@/lib/utils";
 import { CountryFlag } from "@/components/shared/country-flag";
+import { FramedCard } from "@/components/ui/framed";
 
 
 interface StudyDeckPageProps {
@@ -111,38 +112,44 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
 
   return (
     <DashboardShell currentPath="/study" profile={profile}>
-      <div className="space-y-6 max-w-4xl">
+      <div className="w-full space-y-6 px-1 sm:px-2">
         {/* Header */}
-        <div className="flex items-start gap-4 flex-wrap">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-start justify-between gap-4 flex-wrap pb-6 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-start gap-4 flex-1 min-w-0">
+            <div className="relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 shrink-0">
+              <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 w-3.5 h-3.5 border-t-2 border-l-2 border-zinc-400 dark:border-zinc-500 rounded-tl-sm" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3.5 h-3.5 border-t-2 border-r-2 border-zinc-400 dark:border-zinc-500 rounded-tr-sm" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 w-3.5 h-3.5 border-b-2 border-l-2 border-zinc-400 dark:border-zinc-500 rounded-bl-sm" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 w-3.5 h-3.5 border-b-2 border-r-2 border-zinc-400 dark:border-zinc-500 rounded-br-sm" />
               {deck.icon_type === "image" && customIconUrl ? (
-                <span className="relative inline-block w-8 h-8 rounded-full overflow-hidden border bg-muted shrink-0">
+                <span className="relative inline-block w-10 h-10 rounded-full overflow-hidden border bg-muted shrink-0">
                   <Image src={customIconUrl} alt={deck.name} fill className="object-cover" />
                 </span>
               ) : (
-                <CountryFlag value={deck.emoji ?? "📚"} className="text-2xl h-6 w-8 rounded-sm" alt="Deck icon" />
+                <CountryFlag value={deck.emoji ?? "📚"} className="text-3xl h-7 w-9 rounded-sm" alt="Deck icon" />
               )}
-              <h1 className="text-2xl font-bold">{deck.name}</h1>
             </div>
-            {deck.description && (
-              <p className="text-muted-foreground text-sm">{deck.description}</p>
-            )}
-            <div className="flex flex-col gap-1 mt-3">
-              <div className="flex items-center gap-3 flex-wrap">
-                <Badge variant="outline">{totalCards} total {pluralize(totalCards, "card")}</Badge>
-                {newCount > 0 && <Badge className="bg-zinc-900 text-white border-transparent dark:bg-white dark:text-zinc-950 font-semibold">{newCount} new</Badge>}
-                {learnCount > 0 && <Badge className="bg-red-600/90 text-white border-transparent dark:bg-red-500/85 dark:text-white">{learnCount} learning</Badge>}
-                {reviewCount > 0 && <Badge className="bg-zinc-200 text-zinc-800 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700">{reviewCount} review</Badge>}
-              </div>
-              <div className="text-xs text-muted-foreground flex items-center gap-2 mt-2 flex-wrap">
-                <span>Created {formattedCreationDate}</span>
-                <span>•</span>
-                {deck.last_studied_at ? (
-                  <RelativeTimeFormatter date={deck.last_studied_at} />
-                ) : (
-                  <span>Never studied</span>
-                )}
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl sm:text-3xl font-semibold font-display tracking-tight truncate">{deck.name}</h1>
+              {deck.description && (
+                <p className="text-muted-foreground text-sm mt-0.5">{deck.description}</p>
+              )}
+              <div className="flex flex-col gap-1 mt-3">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <Badge variant="outline">{totalCards} total {pluralize(totalCards, "card")}</Badge>
+                  {newCount > 0 && <Badge className="bg-zinc-900 text-white border-transparent dark:bg-white dark:text-zinc-950 font-semibold">{newCount} new</Badge>}
+                  {learnCount > 0 && <Badge className="bg-red-600/90 text-white border-transparent dark:bg-red-500/85 dark:text-white">{learnCount} learning</Badge>}
+                  {reviewCount > 0 && <Badge className="bg-zinc-200 text-zinc-800 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700">{reviewCount} review</Badge>}
+                </div>
+                <div className="text-xs text-muted-foreground flex items-center gap-2 mt-2 flex-wrap">
+                  <span>Created {formattedCreationDate}</span>
+                  <span>•</span>
+                  {deck.last_studied_at ? (
+                    <RelativeTimeFormatter date={deck.last_studied_at} />
+                  ) : (
+                    <span>Never studied</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -198,16 +205,16 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
               deckId={deckId}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center border border-dashed rounded-lg p-12 bg-muted/10 text-center space-y-4">
+            <FramedCard corners="all" className="flex flex-col items-center justify-center p-12 text-center space-y-4">
               <div className="text-3xl">🔒</div>
               <div className="space-y-1">
-                <h3 className="font-semibold text-lg">🔒 Cards are hidden</h3>
+                <h3 className="font-semibold text-lg font-display">🔒 Cards are hidden</h3>
                 <p className="text-sm text-muted-foreground max-w-xs">Study this deck to reveal its content.</p>
               </div>
               <div className="pt-2">
                 <ToggleCardVisibilityButton deckId={deckId} currentVisible={showCardPreview} />
               </div>
-            </div>
+            </FramedCard>
           )}
         </div>
       </div>

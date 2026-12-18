@@ -1,5 +1,6 @@
 import { BarChart3, Flame, Clock, Brain } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { PageHeader, FramedCard } from "@/components/ui/framed";
 import { StreakStats, SummaryStats } from "@/actions/stats";
 import { formatStatTime } from "@/lib/utils/stats-format";
 
@@ -15,18 +16,16 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
   return (
     <div className="space-y-6">
       {/* Scope Title */}
-      <div>
-        <h1 className="text-2xl md:text-3xl font-semibold font-display tracking-tight flex items-center gap-3">
-          <BarChart3 className="h-7 w-7 text-primary" />
-          {deckName ? deckName : "Global Statistics"}
-        </h1>
-        <p className="text-muted-foreground mt-1">Study Statistics</p>
-      </div>
+      <PageHeader
+        icon={<BarChart3 className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />}
+        title={deckName ? deckName : "Global Statistics"}
+        subtitle="Study Statistics"
+      />
 
       {/* Summary Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         {/* Total Studied */}
-        <Card className="bg-background/40 backdrop-blur-md border-muted/30">
+        <FramedCard>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0">
               <Brain className="h-5 w-5" />
@@ -38,10 +37,10 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
               </h3>
             </div>
           </CardContent>
-        </Card>
+        </FramedCard>
 
         {/* Study Time */}
-        <Card className="bg-background/40 backdrop-blur-md border-muted/30">
+        <FramedCard>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-2.5 rounded-xl bg-green-500/10 text-green-500 shrink-0">
               <Clock className="h-5 w-5" />
@@ -53,10 +52,10 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
               </h3>
             </div>
           </CardContent>
-        </Card>
+        </FramedCard>
 
         {/* Retention */}
-        <Card className="bg-background/40 backdrop-blur-md border-muted/30">
+        <FramedCard>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0">
               <Brain className="h-5 w-5" />
@@ -68,10 +67,10 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
               </h3>
             </div>
           </CardContent>
-        </Card>
+        </FramedCard>
 
         {/* Streak */}
-        <Card className="bg-background/40 backdrop-blur-md border-muted/30">
+        <FramedCard>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-2.5 rounded-xl bg-orange-500/10 text-orange-500 shrink-0">
               <Flame className="h-5 w-5 animate-pulse" />
@@ -86,7 +85,7 @@ export function StatsHeader({ summary, streak, deckName }: StatsHeaderProps) {
               </p>
             </div>
           </CardContent>
-        </Card>
+        </FramedCard>
       </div>
     </div>
   );

@@ -391,15 +391,15 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+    <div className="w-full space-y-6 px-1 sm:px-2">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex-1 space-y-2">
             <Input
               value={deckName}
               onChange={(e) => setDeckName(e.target.value)}
-              className="text-2xl font-bold border-0 px-0 h-auto focus-visible:ring-0"
+              className="text-2xl sm:text-3xl font-semibold font-display tracking-tight border-0 px-0 h-auto focus-visible:ring-0"
             />
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground font-display uppercase tracking-wider font-semibold">
               {`${cards.length} ${cards.length === 1 ? "card" : "cards"}`} · {deck.card_type} · {deck.difficulty}
             </p>
           </div>
@@ -438,7 +438,7 @@ export function DeckEditor({ deck: initialDeck, initialCards }: DeckEditorProps)
           </SortableContext>
         </DndContext>
 
-        <Button variant="outline" className="w-full" onClick={handleAddCard}>
+        <Button variant="outline" className="w-full border-dashed border-zinc-400/75 dark:border-zinc-700/80 h-12" onClick={handleAddCard}>
           <Plus className="mr-2 h-4 w-4" />
           Add Card
         </Button>

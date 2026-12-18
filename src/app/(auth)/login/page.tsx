@@ -7,7 +7,8 @@ import { signIn, signInWithGoogle } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FramedCard } from "@/components/ui/framed";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
 
@@ -34,7 +35,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
-      <Card className="w-full max-w-md">
+      <FramedCard corners="all" className="w-full max-w-md">
         <CardHeader className="text-center">
           <Link href="/" className="inline-flex items-center justify-center gap-2 font-bold text-xl mb-2">
             <Sparkles className="h-6 w-6 text-primary" />
@@ -80,7 +81,7 @@ export default function LoginPage() {
             </Link>
           </p>
         </CardContent>
-      </Card>
+      </FramedCard>
     </div>
   );
 }

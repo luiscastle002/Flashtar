@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FramedCard } from "@/components/ui/framed";
 import { FutureDueBucket } from "@/actions/stats";
 import { StatsTooltip } from "@/components/stats/stats-tooltip";
 import { useChartLabelStrategy } from "@/hooks/use-chart-label-strategy";
@@ -74,7 +75,7 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
   };
 
   return (
-    <Card className="bg-background/40 backdrop-blur-md border-muted/30 relative">
+    <FramedCard>
       <CardHeader>
         <CardTitle className="text-lg font-bold flex items-center gap-2">
           Future Due
@@ -185,6 +186,6 @@ export function FutureDueChart({ data }: FutureDueChartProps) {
           content={tooltip.content}
         />
       </CardContent>
-    </Card>
+    </FramedCard>
   );
 }

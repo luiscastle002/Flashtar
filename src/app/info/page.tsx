@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Sparkles, ArrowRight, Zap, Edit3, Download, Brain, Shield, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FramedCard } from "@/components/ui/framed";
 import {
   Accordion,
   AccordionContent,
@@ -175,13 +176,13 @@ export default async function InfoPage() {
             </div>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
               {features.map((feature) => (
-                <Card key={feature.title} className="border-0 shadow-sm">
+                <FramedCard key={feature.title} interactive>
                   <CardHeader>
-                    <feature.icon className="h-10 w-10 text-primary mb-2" />
-                    <CardTitle>{feature.title}</CardTitle>
+                    <feature.icon className="h-9 w-9 text-primary mb-2" />
+                    <CardTitle className="font-display">{feature.title}</CardTitle>
                     <CardDescription>{feature.description}</CardDescription>
                   </CardHeader>
-                </Card>
+                </FramedCard>
               ))}
             </div>
           </div>
@@ -197,10 +198,14 @@ export default async function InfoPage() {
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
               {steps.map((item) => (
                 <div key={item.step} className="text-center space-y-3">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-lg">
+                  <div className="relative mx-auto flex h-14 w-14 items-center justify-center border border-dashed border-zinc-400/75 dark:border-zinc-700/80 bg-card/60 dark:bg-zinc-950/50 font-display font-bold text-lg text-foreground">
+                    <span aria-hidden="true" className="pointer-events-none absolute -top-px -left-px w-2.5 h-2.5 border-t-2 border-l-2 border-zinc-500 dark:border-zinc-400" />
+                    <span aria-hidden="true" className="pointer-events-none absolute -top-px -right-px w-2.5 h-2.5 border-t-2 border-r-2 border-zinc-500 dark:border-zinc-400" />
+                    <span aria-hidden="true" className="pointer-events-none absolute -bottom-px -left-px w-2.5 h-2.5 border-b-2 border-l-2 border-zinc-500 dark:border-zinc-400" />
+                    <span aria-hidden="true" className="pointer-events-none absolute -bottom-px -right-px w-2.5 h-2.5 border-b-2 border-r-2 border-zinc-500 dark:border-zinc-400" />
                     {item.step}
                   </div>
-                  <h3 className="font-semibold text-lg">{item.title}</h3>
+                  <h3 className="font-semibold font-display text-lg">{item.title}</h3>
                   <p className="text-muted-foreground text-sm">{item.description}</p>
                 </div>
               ))}
@@ -214,15 +219,15 @@ export default async function InfoPage() {
             <h2 className="text-3xl md:text-4xl font-semibold font-display tracking-tight text-center mb-16">Loved by learners</h2>
             <div className="grid md:grid-cols-3 gap-6">
               {testimonials.map((t) => (
-                <Card key={t.author} className="border-0 shadow-sm">
+                <FramedCard key={t.author}>
                   <CardContent className="pt-6">
                     <p className="text-muted-foreground mb-4">&ldquo;{t.quote}&rdquo;</p>
                     <div>
-                      <p className="font-semibold">{t.author}</p>
+                      <p className="font-semibold font-display">{t.author}</p>
                       <p className="text-sm text-muted-foreground">{t.role}</p>
                     </div>
                   </CardContent>
-                </Card>
+                </FramedCard>
               ))}
             </div>
           </div>
@@ -232,14 +237,16 @@ export default async function InfoPage() {
         <section id="faq" className="border-t bg-muted/30 py-24">
           <div className="container mx-auto px-4 max-w-3xl">
             <h2 className="text-3xl md:text-4xl font-semibold font-display tracking-tight text-center mb-16">Frequently asked questions</h2>
-            <Accordion type="single" collapsible className="w-full">
-              {faqs.map((faq, i) => (
-                <AccordionItem key={i} value={`item-${i}`}>
-                  <AccordionTrigger>{faq.question}</AccordionTrigger>
-                  <AccordionContent>{faq.answer}</AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+            <FramedCard corners="all" className="px-6 py-2">
+              <Accordion type="single" collapsible className="w-full">
+                {faqs.map((faq, i) => (
+                  <AccordionItem key={i} value={`item-${i}`}>
+                    <AccordionTrigger>{faq.question}</AccordionTrigger>
+                    <AccordionContent>{faq.answer}</AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </FramedCard>
           </div>
         </section>
       </main>

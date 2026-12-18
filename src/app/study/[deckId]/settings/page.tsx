@@ -4,6 +4,7 @@ import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { getStudyDeckWithSettings } from "@/actions/study-decks";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { DeckSettingsForm } from "@/components/study/deck-settings-form";
+import { PageHeader } from "@/components/ui/framed";
 import type { DeckStudySettings } from "@/types";
 import { getDeckIconUrl } from "@/lib/utils/image";
 import { CountryFlag } from "@/components/shared/country-flag";
@@ -44,33 +45,33 @@ export default async function DeckSettingsPage({ params }: SettingsPageProps) {
 
   return (
     <DashboardShell currentPath="/study" profile={profile}>
-      <div className="max-w-xl space-y-6">
-        <div>
-          <h1 className="text-xl font-bold">Deck Settings</h1>
-          <div className="flex items-center gap-2 mt-1">
-            {deck.icon_type === "image" && customIconUrl ? (
-              <span className="relative inline-block w-6 h-6 rounded-full overflow-hidden border">
+      <div className="w-full space-y-6 px-1 sm:px-2">
+        <PageHeader
+          icon={
+            deck.icon_type === "image" && customIconUrl ? (
+              <span className="relative inline-block w-10 h-10 rounded-full overflow-hidden border">
                 <Image src={customIconUrl} alt={deck.name} fill className="object-cover" />
               </span>
             ) : (
-              <CountryFlag value={deck.emoji ?? "📚"} className="text-lg h-5 w-6.5 rounded-sm" alt="Deck icon" />
-            )}
-            <p className="text-sm text-muted-foreground font-medium">
-              {deck.name}
-            </p>
-          </div>
-        </div>
-        <DeckSettingsForm
-          deckId={deckId}
-          settings={deck.deck_study_settings}
-          isArchived={deck.is_archived}
-          deckName={deck.name}
-          deckDescription={deck.description}
-          deckEmoji={deck.emoji}
-          deckColor={deck.color}
-          iconType={deck.icon_type}
-          customIconPath={deck.custom_icon_path}
+              <CountryFlag value={deck.emoji ?? "📚"} className="text-3xl h-7 w-9 rounded-sm" alt="Deck icon" />
+            )
+          }
+          title="Deck Settings"
+          subtitle={deck.name}
         />
+        <div className="max-w-2xl">
+          <DeckSettingsForm
+            deckId={deckId}
+            settings={deck.deck_study_settings}
+            isArchived={deck.is_archived}
+            deckName={deck.name}
+            deckDescription={deck.description}
+            deckEmoji={deck.emoji}
+            deckColor={deck.color}
+            iconType={deck.icon_type}
+            customIconPath={deck.custom_icon_path}
+          />
+        </div>
       </div>
     </DashboardShell>
   );

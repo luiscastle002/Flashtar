@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FramedCard } from "@/components/ui/framed";
 import { CalendarDay } from "@/actions/stats";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -190,7 +191,7 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
   }, [weeks, checkScroll]);
 
   return (
-    <Card className="bg-background/40 backdrop-blur-md border-muted/30 relative">
+    <FramedCard>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
           Study Calendar
@@ -333,6 +334,6 @@ export function StudyCalendar({ data }: StudyCalendarProps) {
           content={tooltip.content}
         />
       </CardContent>
-    </Card>
+    </FramedCard>
   );
 }

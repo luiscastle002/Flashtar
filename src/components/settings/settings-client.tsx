@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { CreditCard, User, Key, Mail, Loader2, HardDrive, RefreshCw, AlertCircle } from "lucide-react";
+import { CreditCard, User, Key, Mail, Loader2, HardDrive, RefreshCw, AlertCircle, Settings } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader, FramedCard } from "@/components/ui/framed";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -385,15 +386,17 @@ export function SettingsClient({
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Settings</h1>
-          <p className="text-muted-foreground">Manage your account and subscription</p>
-        </div>
+    <div className="w-full space-y-6 px-1 sm:px-2">
+        <PageHeader
+          icon={<Settings className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />}
+          title="Settings"
+          subtitle="Manage your account and preferences"
+        />
 
-        <Card>
+        <div className="max-w-3xl space-y-6">
+        <FramedCard>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 font-display">
               <User className="h-5 w-5" />
               Profile
             </CardTitle>
@@ -489,13 +492,13 @@ export function SettingsClient({
               <Input value={profile?.full_name ?? ""} disabled />
             </div>
           </CardContent>
-        </Card>
+        </FramedCard>
         
         {/* Google Drive Storage (BYOS) Card */}
-        <Card className="overflow-hidden border-primary/10 shadow-lg transition-all duration-300 hover:shadow-xl">
-          <div className="h-1.5 bg-gradient-to-r from-zinc-500 via-zinc-200 to-zinc-500" />
+        <FramedCard className="overflow-hidden">
+          <div className="h-1 bg-gradient-to-r from-zinc-500 via-zinc-200 to-zinc-500" />
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl">
+            <CardTitle className="flex items-center gap-2 text-xl font-display">
               <HardDrive className="h-5 w-5 text-primary" />
               Google Drive Storage (BYOS)
             </CardTitle>
@@ -590,12 +593,12 @@ export function SettingsClient({
               </div>
             )}
           </CardContent>
-        </Card>
+        </FramedCard>
 
         {/* Audio Usage & Credits Card */}
-        <Card className="overflow-hidden shadow-lg transition-all duration-300 hover:shadow-xl">
+        <FramedCard className="overflow-hidden">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl">
+            <CardTitle className="flex items-center gap-2 text-xl font-display">
               <CreditCard className="h-5 w-5 text-primary" />
               Audio Character Credits
             </CardTitle>
@@ -704,11 +707,11 @@ export function SettingsClient({
               <p className="text-sm text-muted-foreground animate-pulse">Loading usage credits...</p>
             )}
           </CardContent>
-        </Card>
+        </FramedCard>
 
-        <Card>
+        <FramedCard>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 font-display">
               <Mail className="h-5 w-5" />
               Change Email
             </CardTitle>
@@ -734,11 +737,11 @@ export function SettingsClient({
               </Button>
             </form>
           </CardContent>
-        </Card>
+        </FramedCard>
 
-        <Card>
+        <FramedCard>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 font-display">
               <Key className="h-5 w-5" />
               Change Password
             </CardTitle>
@@ -791,7 +794,8 @@ export function SettingsClient({
               </p>
             )}
           </CardContent>
-        </Card>
+        </FramedCard>
+        </div>
       </div>
   );
 }

@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Plus, Search, Copy, Trash2, Layers } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader, FramedCard, FramedActionButton } from "@/components/ui/framed";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -109,46 +110,50 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
   }
 
   return (
-    <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold font-display uppercase tracking-wider">My Decks</h1>
-            <p className="text-xs text-muted-foreground font-display uppercase tracking-wider font-semibold">{`${decks.length} ${decks.length === 1 ? "deck" : "decks"}`}</p>
-          </div>
-          {isGuest ? (
-            <Button onClick={() => router.push("/login")}>
-              <Plus className="mr-2 h-4 w-4" />
-              New Deck
-            </Button>
-          ) : (
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-              <DialogTrigger asChild>
-                <Button>
-                  <Plus className="mr-2 h-4 w-4" />
-                  New Deck
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle className="font-display uppercase tracking-wider">Create New Deck</DialogTitle>
-                </DialogHeader>
-                <form action={handleCreate} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Deck Name</Label>
-                    <Input id="name" name="name" required placeholder="My Flashcards" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="description">Description (optional)</Label>
-                    <Textarea id="description" name="description" placeholder="What is this deck about?" />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={creating}>
-                    {creating ? "Creating..." : "Create Deck"}
-                  </Button>
-                </form>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
+    <div className="w-full space-y-6 px-1 sm:px-2">
+        <PageHeader
+          icon={<Layers className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />}
+          title="My Decks"
+          subtitle={`${decks.length} ${decks.length === 1 ? "deck" : "decks"}`}
+          action={
+            isGuest ? (
+              <FramedActionButton
+                line1="New"
+                line2="Deck"
+                aria-label="New Deck"
+                onClick={() => router.push("/login")}
+              />
+            ) : (
+              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogTrigger asChild>
+                  <FramedActionButton
+                    line1="New"
+                    line2="Deck"
+                    aria-label="New Deck"
+                  />
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle className="font-display uppercase tracking-wider">Create New Deck</DialogTitle>
+                  </DialogHeader>
+                  <form action={handleCreate} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Deck Name</Label>
+                      <Input id="name" name="name" required placeholder="My Flashcards" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="description">Description (optional)</Label>
+                      <Textarea id="description" name="description" placeholder="What is this deck about?" />
+                    </div>
+                    <Button type="submit" className="w-full" disabled={creating}>
+                      {creating ? "Creating..." : "Create Deck"}
+                    </Button>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            )
+          }
+        />
 
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">
@@ -174,21 +179,19 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
         </div>
 
         {filtered.length === 0 ? (
-          <Card>
-            <div className="py-16 text-center">
-              <Layers className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">
-                {search || filter !== "all" ? "No decks match your search." : "No decks yet."}
-              </p>
-            </div>
-          </Card>
+          <FramedCard corners="all" className="py-16 text-center">
+            <Layers className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <p className="text-muted-foreground">
+              {search || filter !== "all" ? "No decks match your search." : "No decks yet."}
+            </p>
+          </FramedCard>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filtered.map((deck) => (
-              <Card key={deck.id} className="group relative">
-                <Link href={`/decks/${deck.id}`}>
+              <FramedCard key={deck.id} interactive className="min-h-[124px] flex flex-col justify-center">
+                <Link href={`/decks/${deck.id}`} className="block h-full">
                   <CardHeader>
-                    <CardTitle className="line-clamp-1">{deck.name}</CardTitle>
+                    <CardTitle className="line-clamp-1 pr-14 font-display">{deck.name}</CardTitle>
                     <CardDescription className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-display uppercase tracking-wider text-[10px] font-semibold">
                         {`${deck.flashcard_count ?? 0} ${(deck.flashcard_count ?? 0) === 1 ? "card" : "cards"}`}
@@ -201,7 +204,7 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
                     )}
                   </CardHeader>
                 </Link>
-                <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-20">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -219,8 +222,16 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-              </Card>
+              </FramedCard>
             ))}
+            <button
+              type="button"
+              onClick={() => (isGuest ? router.push("/login") : setDialogOpen(true))}
+              aria-label="Create a new deck"
+              className="group relative flex items-center justify-center min-h-[124px] w-full border border-dashed border-zinc-400/70 dark:border-zinc-700/70 bg-transparent hover:border-zinc-900 dark:hover:border-zinc-300 hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03] transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="h-7 w-7 text-zinc-500 transition-all duration-300 group-hover:scale-110 group-hover:text-zinc-950 dark:group-hover:text-white" />
+            </button>
           </div>
         )}
       </div>

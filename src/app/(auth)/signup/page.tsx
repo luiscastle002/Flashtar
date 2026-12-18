@@ -7,7 +7,8 @@ import { signUp, signInWithGoogle } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FramedCard } from "@/components/ui/framed";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
 
@@ -39,7 +40,7 @@ export default function SignUpPage() {
   if (successEmail) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
-        <Card className="w-full max-w-md">
+        <FramedCard corners="all" className="w-full max-w-md">
           <CardHeader className="text-center">
             <Link href="/" className="inline-flex items-center justify-center gap-2 font-bold text-xl mb-2">
               <Sparkles className="h-6 w-6 text-primary" />
@@ -61,21 +62,21 @@ export default function SignUpPage() {
               <Link href="/login">Back to Login</Link>
             </Button>
           </CardContent>
-        </Card>
+        </FramedCard>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
-      <Card className="w-full max-w-md">
+      <FramedCard corners="all" className="w-full max-w-md">
         <CardHeader className="text-center">
           <Link href="/" className="inline-flex items-center justify-center gap-2 font-bold text-xl mb-2">
             <Sparkles className="h-6 w-6 text-primary" />
             Flashtar
           </Link>
           <CardTitle>Create your account</CardTitle>
-          <CardDescription>Start generating AI flashcards for free</CardDescription>
+          <CardDescription>Start studying with smart flashcards for free</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <form action={handleSubmit} className="space-y-4">
@@ -110,7 +111,7 @@ export default function SignUpPage() {
             </Link>
           </p>
         </CardContent>
-      </Card>
+      </FramedCard>
     </div>
   );
 }
