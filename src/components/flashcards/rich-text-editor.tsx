@@ -13,16 +13,18 @@ import {
   ImageIcon,
   Underline as UnderlineIcon,
   Palette,
+  Pipette,
   Eraser,
   Volume2,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { ColorPickerPanel, normalizeHex } from "@/components/ui/color-picker";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +35,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AudioExtension } from "./audio-extension";
 import { MediaExtension } from "./media-extension";
 import { MediaContext } from "./media-context";
@@ -59,6 +61,8 @@ const PREDEFINED_COLORS = [
   { name: "Green", value: "#22c55e" },
   { name: "Yellow", value: "#eab308" },
   { name: "Purple", value: "#a855f7" },
+  { name: "Pink", value: "#ec4899" },
+  { name: "Orange", value: "#f97316" },
 ] as const;
 
 export function RichTextEditor({
@@ -76,6 +80,12 @@ export function RichTextEditor({
   const [mediaUrl, setMediaUrl] = useState("");
   const [overrideType, setOverrideType] = useState<"auto" | "image" | "audio" | "video" | "embed">("auto");
   const [isProbing, setIsProbing] = useState(false);
+
+  // Color popover state & preserved editor selection range
+  const [colorPopoverOpen, setColorPopoverOpen] = useState(false);
+  const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [customColor, setCustomColor] = useState("#e4e4e7");
+  const savedSelectionRef = useRef<{ from: number; to: number } | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -107,7 +117,47 @@ export function RichTextEditor({
 
   if (!editor) return null;
 
-  const activeColor = editor.getAttributes("textStyle").color;
+  const activeColor = editor.getAttributes("textStyle").color as string | undefined;
+  const normalizedActiveColor = activeColor ? normalizeHex(activeColor) : null;
+  const isCustomColorActive =
+    !!normalizedActiveColor &&
+    !PREDEFINED_COLORS.some((c) => c.value.toLowerCase() === normalizedActiveColor.toLowerCase());
+
+  const handleColorPopoverOpenChange = (open: boolean) => {
+    if (open) {
+      const { from, to } = editor.state.selection;
+      savedSelectionRef.current = { from, to };
+      if (normalizedActiveColor) {
+        setCustomColor(normalizedActiveColor);
+      }
+      setShowCustomPicker(false);
+    }
+    setColorPopoverOpen(open);
+  };
+
+  const applyTextColor = (hex: string, closePopover = true) => {
+    const sel = savedSelectionRef.current;
+    if (sel) {
+      editor.chain().focus().setTextSelection(sel).setColor(hex).run();
+    } else {
+      editor.chain().focus().setColor(hex).run();
+    }
+    if (closePopover) {
+      setColorPopoverOpen(false);
+      setShowCustomPicker(false);
+    }
+  };
+
+  const resetTextColor = () => {
+    const sel = savedSelectionRef.current;
+    if (sel) {
+      editor.chain().focus().setTextSelection(sel).unsetColor().run();
+    } else {
+      editor.chain().focus().unsetColor().run();
+    }
+    setColorPopoverOpen(false);
+    setShowCustomPicker(false);
+  };
 
   const detectMediaType = (url: string): "image" | "audio" | "video" | "embed" | "link" => {
     const cleanUrl = url.trim().toLowerCase();
@@ -230,58 +280,117 @@ export function RichTextEditor({
         </Button>
 
         {/* 4. Text Color */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <Popover open={colorPopoverOpen} onOpenChange={handleColorPopoverOpenChange}>
+          <PopoverTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon"
+              onMouseDown={(e) => e.preventDefault()}
               className={cn("h-7 w-7", editor.isActive("textStyle") && "bg-muted")}
               data-active={editor.isActive("textStyle")}
               title="Text Color"
               aria-label="Text Color"
             >
-              <Palette 
-                className="h-3.5 w-3.5 transition-colors" 
+              <Palette
+                className="h-3.5 w-3.5 transition-colors"
                 style={activeColor ? { color: activeColor } : undefined}
               />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="p-2 min-w-[130px]">
-            <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-1.5">
-                {PREDEFINED_COLORS.map((color) => {
-                  const isActive = editor.isActive("textStyle", { color: color.value });
-                  return (
-                    <button
-                      key={color.name}
-                      type="button"
-                      className={cn(
-                        "h-6 w-6 rounded-md border border-border cursor-pointer flex items-center justify-center transition-transform hover:scale-110 focus:outline-none focus:ring-1 focus:ring-ring",
-                        isActive && "ring-2 ring-primary ring-offset-1"
-                      )}
-                      style={{ backgroundColor: color.value }}
-                      title={color.name}
-                      aria-label={color.name}
-                      onClick={() => {
-                        editor.chain().focus().setColor(color.value).run();
-                      }}
-                    />
-                  );
-                })}
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className={cn(
+              "p-2.5 bg-zinc-950/95 border-zinc-800 transition-[width] duration-150",
+              showCustomPicker ? "w-60" : "w-auto min-w-[136px]"
+            )}
+          >
+            {showCustomPicker ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-display uppercase tracking-wider text-muted-foreground font-semibold">
+                    Custom Color
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomPicker(false)}
+                    className="text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    Back
+                  </button>
+                </div>
+                <ColorPickerPanel
+                  value={customColor}
+                  onChange={setCustomColor}
+                  onApply={(hex) => applyTextColor(hex, true)}
+                  applyLabel="Apply Color"
+                />
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full h-7 text-[10px] justify-center px-1 font-medium"
-                onClick={() => editor.chain().focus().unsetColor().run()}
-              >
-                Reset to Default
-              </Button>
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PREDEFINED_COLORS.map((color) => {
+                    const isActive = editor.isActive("textStyle", { color: color.value });
+                    return (
+                      <button
+                        key={color.name}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        className={cn(
+                          "h-7 w-7 rounded-md border border-white/15 cursor-pointer flex items-center justify-center transition-transform hover:scale-105 focus:outline-none focus:ring-1 focus:ring-ring",
+                          isActive && "ring-2 ring-primary ring-offset-1 ring-offset-zinc-950"
+                        )}
+                        style={{ backgroundColor: color.value }}
+                        title={color.name}
+                        aria-label={color.name}
+                        onClick={() => applyTextColor(color.value, true)}
+                      />
+                    );
+                  })}
+                  {/* 9th square button: Custom RGB / Hex Color Picker */}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setShowCustomPicker(true)}
+                    title="Custom color (RGB / Hex)"
+                    aria-label="Custom RGB or Hex color"
+                    className={cn(
+                      "h-7 w-7 rounded-md border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 focus:outline-none focus:ring-1 focus:ring-ring",
+                      isCustomColorActive
+                        ? "border-white/20 ring-2 ring-primary ring-offset-1 ring-offset-zinc-950"
+                        : "border-dashed border-zinc-500/80 bg-zinc-900/80 text-zinc-300 hover:border-zinc-200 hover:text-white"
+                    )}
+                    style={
+                      isCustomColorActive && normalizedActiveColor
+                        ? { backgroundColor: normalizedActiveColor }
+                        : undefined
+                    }
+                  >
+                    <Pipette
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        isCustomColorActive
+                          ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                          : ""
+                      )}
+                    />
+                  </button>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="w-full h-7 text-[11px] justify-center px-1 font-medium text-muted-foreground hover:text-foreground"
+                  onClick={resetTextColor}
+                >
+                  Reset to Default
+                </Button>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
 
         {/* 5. List */}
         <Button

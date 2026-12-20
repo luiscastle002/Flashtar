@@ -24,16 +24,12 @@ import {
 } from "@/components/ui/dialog";
 import { formatError } from "@/lib/errors";
 import { CountryFlag } from "@/components/shared/country-flag";
+import { DeckAccentColorPicker } from "@/components/ui/color-picker";
 
 
 const EMOJI_PRESETS = [
   "📚", "🇯🇵", "🇬🇧", "🇪🇸", "🇧🇷", "🇨🇳", "🇰🇷", "🇫🇷", "🇩🇪", "🇮🇹", "🇷🇺",
   "🧬", "💻", "🎸", "🏛️", "✏️", "🔬", "🌍", "📐", "🎯", "🧠"
-];
-const COLOR_PRESETS = [
-  "#6366f1", "#8b5cf6", "#ec4899", "#f43f5e",
-  "#f97316", "#eab308", "#22c55e", "#14b8a6",
-  "#3b82f6", "#6b7280",
 ];
 
 interface DeckSettingsFormProps {
@@ -334,22 +330,7 @@ export function DeckSettingsForm({
           {/* Color picker */}
           <div className="space-y-1.5">
             <Label className="text-sm font-medium">Accent Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {COLOR_PRESETS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setSelectedColor(color)}
-                  className={cn(
-                    "w-7 h-7 rounded-full transition-all border",
-                    selectedColor === color
-                      ? "ring-2 ring-offset-2 ring-foreground scale-110"
-                      : "hover:scale-105"
-                  )}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
+            <DeckAccentColorPicker value={selectedColor} onChange={setSelectedColor} />
           </div>
 
           {/* Deck Name */}

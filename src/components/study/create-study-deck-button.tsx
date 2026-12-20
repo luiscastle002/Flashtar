@@ -23,16 +23,12 @@ import { compressToIcon } from "@/lib/utils/image";
 import { createClient } from "@/lib/supabase/client";
 import { formatError } from "@/lib/errors";
 import { CountryFlag } from "@/components/shared/country-flag";
+import { DeckAccentColorPicker } from "@/components/ui/color-picker";
 
 
 const EMOJI_PRESETS = [
   "📚", "🇯🇵", "🇬🇧", "🇪🇸", "🇧🇷", "🇨🇳", "🇰🇷", "🇫🇷", "🇩🇪", "🇮🇹", "🇷🇺",
   "🧬", "💻", "🎸", "🏛️", "✏️", "🔬", "🌍", "📐", "🎯", "🧠"
-];
-const COLOR_PRESETS = [
-  "#6366f1", "#8b5cf6", "#ec4899", "#f43f5e",
-  "#f97316", "#eab308", "#22c55e", "#14b8a6",
-  "#3b82f6", "#6b7280",
 ];
 
 interface CreateStudyDeckButtonProps {
@@ -269,21 +265,7 @@ export function CreateStudyDeckButton({ className, trigger }: CreateStudyDeckBut
           {/* Color picker */}
           <div>
             <Label className="text-xs text-muted-foreground mb-2 block">Accent Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {COLOR_PRESETS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setSelectedColor(color)}
-                  className={`w-7 h-7 rounded-full transition-all ${
-                    selectedColor === color
-                      ? "ring-2 ring-offset-2 ring-foreground scale-110"
-                      : "hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
+            <DeckAccentColorPicker value={selectedColor} onChange={setSelectedColor} />
           </div>
 
           {/* Name */}
