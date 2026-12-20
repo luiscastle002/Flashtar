@@ -8,7 +8,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookOpen } from "lucide-react";
 import Link from "next/link";
-import type { DeckStudySettings } from "@/types";
+import type { DeckStudySettings, StudyCard } from "@/types";
+import {
+  getUserCompanionClientConfigs,
+  loadPersonalSupabaseDeckCards,
+} from "@/lib/storage/merged-loader";
+import { isCardDueNow } from "@/lib/storage/providers/local-companion";
 
 interface SessionPageProps {
   params: Promise<{ deckId: string }>;
@@ -23,18 +28,26 @@ export default async function StudySessionPage({ params }: SessionPageProps) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [profile, deckData] = await Promise.all([
+  const [profile, deckData, queueRes, personalRes, companionConfigs] = await Promise.all([
     getProfile(),
     getStudyDeckWithSettings(deckId),
+    getSessionQueue(deckId),
+    loadPersonalSupabaseDeckCards(user.id, deckId),
+    getUserCompanionClientConfigs(user.id),
   ]);
 
   if (!deckData) notFound();
 
-  // Load session queue (server-side via RPC)
-  const { cards } = await getSessionQueue(deckId);
+  const mainCards: StudyCard[] = (queueRes.cards ?? []).map((c) => ({
+    ...c,
+    sourceSlotId: "default-supabase" as const,
+  }));
 
-  // Queue empty → redirect to completion or show "all done" state
-  if (!cards?.length) {
+  const personalDueCards = personalRes.cards.filter((c) => isCardDueNow(c));
+  const mergedServerCards = [...mainCards, ...personalDueCards];
+
+  // Only short-circuit to "All caught up!" if there are NO server due cards AND NO connected local companion slots
+  if (mergedServerCards.length === 0 && companionConfigs.length === 0) {
     return (
       <DashboardShell currentPath="/study" profile={profile}>
         <div className="flex items-center justify-center min-h-[60vh]">
@@ -71,7 +84,6 @@ export default async function StudySessionPage({ params }: SessionPageProps) {
     );
   }
 
-  // Determine whether to show confidence bar or classic buttons
   const deck = deckData as typeof deckData & { deck_study_settings: DeckStudySettings | null };
   const showConfidenceBar = deck.deck_study_settings?.show_confidence_bar ?? true;
   const autoplayAudioFront = deck.deck_study_settings?.autoplay_audio_front ?? true;
@@ -80,13 +92,16 @@ export default async function StudySessionPage({ params }: SessionPageProps) {
   return (
     <DashboardShell currentPath="/study" profile={profile}>
       <StudySessionClient
-        initialCards={cards}
+        initialCards={mergedServerCards}
         sessionId={sessionResult.data.id}
         deckId={deckId}
         deckName={deck.name}
+        deckSettings={deck.deck_study_settings}
         showConfidenceBar={showConfidenceBar}
         autoplayAudioFront={autoplayAudioFront}
         autoplayAudioBack={autoplayAudioBack}
+        companionConfigs={companionConfigs}
+        serverOfflineNotices={personalRes.offlineNotices}
       />
     </DashboardShell>
   );

@@ -49,7 +49,11 @@ export function AudioChip(props: NodeViewProps) {
     }
 
     setIsLoading(true);
-    const playUrl = `/api/integrations/google/audio/${fileId}?v=${new Date().getTime()}`;
+    const provider = audioMeta?.audio_files?.provider;
+    const playUrl =
+      provider === "url" || fileId.startsWith("http://") || fileId.startsWith("https://")
+        ? fileId
+        : `/api/integrations/google/audio/${fileId}?v=${new Date().getTime()}`;
     
     if (!audioRef.current) {
       const audio = new Audio(playUrl);

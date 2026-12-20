@@ -9,6 +9,7 @@ import type { StudyCard, CardAudio } from "@/types";
 import { cn } from "@/lib/utils";
 import { parseHtmlContent } from "@/lib/media/html-parser";
 import { resolveAudioUrl } from "@/lib/media/audio-resolver";
+import { sanitizeSentenceHtml } from "@/lib/storage/sanitize-sentence";
 
 interface CustomWindow extends Window {
   playFlashtarAudio?: (url: string) => void;
@@ -22,6 +23,8 @@ interface StudyCardDisplayProps {
   autoplayAudioBack?: boolean;
   /** When true (course mode): suppresses audio play button on the front face */
   isCourse?: boolean;
+  /** Optional override for persisting flag changes (used for multi-storage slots) */
+  onToggleFlag?: (card: StudyCard, newValue: boolean) => Promise<void> | void;
 }
 
 function getAudioUrl(audio: CardAudio, cardUpdatedAt: string): string {
@@ -29,7 +32,7 @@ function getAudioUrl(audio: CardAudio, cardUpdatedAt: string): string {
   if (!fileId) return "";
 
   const provider = audio.audio_files?.provider;
-  if (provider === "url") {
+  if (provider === "url" || fileId.startsWith("http://") || fileId.startsWith("https://")) {
     if (fileId.startsWith("audio/") || fileId.startsWith("http://") || fileId.startsWith("https://")) {
       return resolveAudioUrl(fileId);
     }
@@ -59,6 +62,7 @@ export function StudyCardDisplay({
   autoplayAudioFront = false,
   autoplayAudioBack = false,
   isCourse = false,
+  onToggleFlag,
 }: StudyCardDisplayProps) {
   const [flagged, setFlagged] = useState(card.is_flagged);
 
@@ -82,7 +86,7 @@ export function StudyCardDisplay({
   const resolvePlayableAudios = (side: "front" | "back"): CardAudio[] => {
     const dbAudios = card.audios?.filter((a) => a.side === side) || [];
     const htmlContent = side === "front" ? card.front : card.back;
-    
+
     // Parse out any remote media attachments of type audio
     const remoteAudios: CardAudio[] = [];
     if (htmlContent) {
@@ -90,10 +94,11 @@ export function StudyCardDisplay({
       let match;
       while ((match = mediaRegex.exec(htmlContent)) !== null) {
         const attributesStr = match[1];
-        
+
         const getAttr = (name: string) => {
-          const matchAttr = attributesStr.match(new RegExp(`data-${name}="([^"]*)"`)) || 
-                            attributesStr.match(new RegExp(`${name}="([^"]*)"`));
+          const matchAttr =
+            attributesStr.match(new RegExp(`data-${name}="([^"]*)"`)) ||
+            attributesStr.match(new RegExp(`${name}="([^"]*)"`));
           return matchAttr ? matchAttr[1] : "";
         };
 
@@ -110,20 +115,48 @@ export function StudyCardDisplay({
               provider: "url",
               voice_id: "",
               language: "",
-              duration_seconds: null
-            }
+              duration_seconds: null,
+            },
           });
         }
       }
     }
 
-    return [...dbAudios, ...remoteAudios];
+    // Direct rich-media audio_url (Mizune / AI TTS) plays on back flip
+    const directAudio: CardAudio[] =
+      side === "back" && card.audio_url
+        ? [
+            {
+              id: `direct-${card.id}`,
+              side: "back",
+              original_filename: "Audio",
+              normalized_filename: null,
+              audio_files: {
+                file_id: card.audio_url,
+                provider: "url",
+                voice_id: "",
+                language: "",
+                duration_seconds: null,
+              },
+            },
+          ]
+        : [];
+
+    // Deduplicate by file_id
+    const combined = [...dbAudios, ...remoteAudios, ...directAudio];
+    const seen = new Set<string>();
+    return combined.filter((a) => {
+      const fid = a.audio_files?.file_id;
+      if (!fid || seen.has(fid)) return false;
+      seen.add(fid);
+      return true;
+    });
   };
 
   const playAudioSequence = (audios: CardAudio[]) => {
     if (!sharedAudioRef.current) return;
     sharedAudioRef.current.pause();
-    
+
     const playNext = (index: number) => {
       if (index >= audios.length || !sharedAudioRef.current) return;
       const url = getAudioUrl(audios[index], card.updated_at);
@@ -131,17 +164,20 @@ export function StudyCardDisplay({
         playNext(index + 1);
         return;
       }
-      
+
       sharedAudioRef.current.src = url;
       sharedAudioRef.current.load();
-      sharedAudioRef.current.play().then(() => {
-        if (sharedAudioRef.current) {
-          sharedAudioRef.current.onended = () => playNext(index + 1);
-        }
-      }).catch(e => {
-        console.error("Autoplay failed:", e);
-        playNext(index + 1);
-      });
+      sharedAudioRef.current
+        .play()
+        .then(() => {
+          if (sharedAudioRef.current) {
+            sharedAudioRef.current.onended = () => playNext(index + 1);
+          }
+        })
+        .catch((e) => {
+          console.error("Autoplay failed:", e);
+          playNext(index + 1);
+        });
     };
     playNext(0);
   };
@@ -157,7 +193,6 @@ export function StudyCardDisplay({
     }
   };
 
-  // Setup window hook to capture manual play events and ensure they stop autoplays/previous audios
   useEffect(() => {
     (window as CustomWindow).playFlashtarAudio = (url: string) => {
       if (sharedAudioRef.current) {
@@ -178,7 +213,7 @@ export function StudyCardDisplay({
     if (!autoplayAudioFront) return;
     const frontAudios = resolvePlayableAudios("front");
     playAudioSequence(frontAudios);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, autoplayAudioFront]);
 
   // Autoplay back audio when card is flipped
@@ -186,39 +221,42 @@ export function StudyCardDisplay({
     if (!isFlipped || !autoplayAudioBack) return;
     const backAudios = resolvePlayableAudios("back");
     playAudioSequence(backAudios);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, isFlipped, autoplayAudioBack]);
 
   async function handleFlag() {
     const newValue = !flagged;
     setFlagged(newValue);
-    await updateStudyCard(card.id, { is_flagged: newValue });
+    if (onToggleFlag) {
+      await onToggleFlag(card, newValue);
+    } else {
+      await updateStudyCard(card.id, { is_flagged: newValue });
+    }
   }
 
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
     setIsAnimating(true);
-    const timer = setTimeout(() => setIsAnimating(false), 500); // matches duration-500
+    const timer = setTimeout(() => setIsAnimating(false), 500);
     return () => clearTimeout(timer);
   }, [isFlipped, card.id]);
 
   const showFront = !isFlipped || isAnimating;
   const showBack = isFlipped || isAnimating;
 
-  // Parse both span[data-type="audio"] and legacy [sound:filename.mp3] tags into inline audio buttons
   const processHtml = (html: string, side: "front" | "back") => {
     if (!html) return "";
-    
-    // 1. Process new format: <span data-type="audio" data-audio-id="UUID"></span>
-    const spanRegex = /<span\s+[^>]*data-type="audio"[^>]*data-audio-id="([^"]+)"[^>]*>([\s\S]*?)<\/span>/g;
-    let processed = html.replace(spanRegex, (match, audioId) => {
+
+    const spanRegex =
+      /<span\s+[^>]*data-type="audio"[^>]*data-audio-id="([^"]+)"[^>]*>([\s\S]*?)<\/span>/g;
+    let processed = html.replace(spanRegex, (_match, audioId) => {
       const matchedAudio = card.audios?.find((a) => a.id === audioId);
       if (matchedAudio) {
         const url = getAudioUrl(matchedAudio, card.updated_at);
         if (!url) return "";
         const filename = matchedAudio.original_filename || "audio";
-        
+
         return `<button 
           class="inline-flex items-center justify-center p-1.5 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition mx-1 align-middle cursor-pointer" 
           onclick="event.stopPropagation(); if (window.playFlashtarAudio) { window.playFlashtarAudio('${url}'); } else { new Audio('${url}').play().catch(e => console.error(e)); }" 
@@ -231,18 +269,19 @@ export function StudyCardDisplay({
       return "";
     });
 
-    // 2. Process legacy format: [sound:filename.mp3]
     const legacyRegex = /\[sound:([^\]]+)\]/g;
-    processed = processed.replace(legacyRegex, (match, filename) => {
+    processed = processed.replace(legacyRegex, (_match, filename) => {
       const normalized = filename.trim().toLowerCase().normalize("NFC");
       const matchedAudio = card.audios?.find(
-        (a) => a.side === side && (a.normalized_filename === normalized || a.original_filename === normalized)
+        (a) =>
+          a.side === side &&
+          (a.normalized_filename === normalized || a.original_filename === normalized)
       );
-      
+
       if (matchedAudio) {
         const url = getAudioUrl(matchedAudio, card.updated_at);
         if (!url) return "";
-        
+
         return `<button 
           class="inline-flex items-center justify-center p-1.5 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition mx-1 align-middle cursor-pointer" 
           onclick="event.stopPropagation(); if (window.playFlashtarAudio) { window.playFlashtarAudio('${url}'); } else { new Audio('${url}').play().catch(e => console.error(e)); }" 
@@ -252,33 +291,39 @@ export function StudyCardDisplay({
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
         </button>`;
       }
-      
+
       return "";
     });
 
     return processed;
   };
 
-  // Render a replay button for TTS / general audio when no sound tags exist
   const renderPlayButton = (side: "front" | "back") => {
     const sideAudios = card.audios?.filter((a) => a.side === side) || [];
-    if (sideAudios.length === 0) return null;
-    
+    const directUrl = side === "back" ? card.audio_url : null;
+
     const html = side === "front" ? card.front : card.back;
-    if (html.includes("[sound:") || html.includes('data-type="audio"')) return null;
-    
-    const url = getAudioUrl(sideAudios[0], card.updated_at);
+    if (
+      !directUrl &&
+      (sideAudios.length === 0 || html.includes("[sound:") || html.includes('data-type="audio"'))
+    ) {
+      return null;
+    }
+
+    const url = directUrl || (sideAudios[0] ? getAudioUrl(sideAudios[0], card.updated_at) : "");
     if (!url) return null;
-    
+
     return (
       <Button
         variant="outline"
         size="icon"
-        className="h-8 w-8 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition mx-auto mt-4"
+        className="h-9 w-9 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition mx-auto mt-3"
         onClick={(e) => {
           e.stopPropagation();
           handleManualPlay(url);
         }}
+        title="Play audio"
+        aria-label="Play audio"
         type="button"
       >
         <Volume2 className="h-4 w-4" />
@@ -286,8 +331,10 @@ export function StudyCardDisplay({
     );
   };
 
+  const sanitizedSentence = sanitizeSentenceHtml(card.sentence);
+
   return (
-    <div className="relative flex-1 flex flex-col min-h-[320px]">
+    <div className="relative flex-1 flex flex-col min-h-[340px]">
       {/* Card container with 3D flip */}
       <div
         className="relative flex-1 cursor-pointer"
@@ -302,7 +349,7 @@ export function StudyCardDisplay({
           )}
         >
           {/* Front face */}
-          <div 
+          <div
             className={cn(
               "absolute inset-0 rounded-2xl border bg-card shadow-sm flex flex-col",
               !isFlipped ? "pointer-events-auto z-10" : "pointer-events-none z-0"
@@ -315,25 +362,40 @@ export function StudyCardDisplay({
           >
             {showFront && (
               <>
-                <div 
+                <div
                   className={cn(
                     "flex-1 px-6 py-4 flex flex-col",
                     isAnimating ? "overflow-hidden" : "overflow-y-auto"
                   )}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="my-auto w-full text-center flex flex-col justify-center items-center">
-                    <div className="text-center text-lg md:text-xl font-medium leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
+                  <div className="my-auto w-full text-center flex flex-col justify-center items-center gap-3">
+                    <div className="text-center text-lg md:text-2xl font-medium leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
                       {parseHtmlContent(processHtml(card.front, "front"))}
                     </div>
-                    {/* In course mode the pronunciation plays on the back — suppress front audio button */}
+                    {sanitizedSentence && (
+                      <div
+                        className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-prose mx-auto px-2"
+                        dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
+                      />
+                    )}
                     {!isCourse && renderPlayButton("front")}
                   </div>
                 </div>
                 <div className="flex items-center justify-between px-5 py-3 border-t text-xs text-muted-foreground">
-                  <Badge variant="outline" className="capitalize text-xs">
-                    {CARD_STATE_LABELS[card.state] ?? card.state}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="capitalize text-xs">
+                      {CARD_STATE_LABELS[card.state] ?? card.state}
+                    </Badge>
+                    {card.sourceSlotId && card.sourceSlotId !== "default-supabase" && (
+                      <Badge
+                        variant="secondary"
+                        className="text-[10px] font-mono uppercase tracking-wider"
+                      >
+                        {card.sourceSlotId}
+                      </Badge>
+                    )}
+                  </div>
                   <span className="opacity-60">Click or press Space to reveal</span>
                 </div>
               </>
@@ -341,7 +403,7 @@ export function StudyCardDisplay({
           </div>
 
           {/* Back face */}
-          <div 
+          <div
             className={cn(
               "absolute inset-0 rounded-2xl border bg-card shadow-sm flex flex-col",
               isFlipped ? "pointer-events-auto z-10" : "pointer-events-none z-0"
@@ -359,47 +421,107 @@ export function StudyCardDisplay({
                   <div className="text-sm text-muted-foreground text-center line-clamp-2 flex-1">
                     {parseHtmlContent(processHtml(card.front, "front"), { isPreview: true })}
                   </div>
-                  {!card.front.includes("[sound:") && !card.front.includes('data-type="audio"') && card.audios?.some((a) => a.side === "front") && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 rounded-full hover:bg-muted text-muted-foreground ml-2 shrink-0"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const frontAudios = card.audios?.filter((a) => a.side === "front") || [];
-                        if (frontAudios[0]) {
-                          const url = getAudioUrl(frontAudios[0], card.updated_at);
-                          if (url) handleManualPlay(url);
-                        }
-                      }}
-                      type="button"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
+                  {!card.front.includes("[sound:") &&
+                    !card.front.includes('data-type="audio"') &&
+                    card.audios?.some((a) => a.side === "front") && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 rounded-full hover:bg-muted text-muted-foreground ml-2 shrink-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const frontAudios =
+                            card.audios?.filter((a) => a.side === "front") || [];
+                          if (frontAudios[0]) {
+                            const url = getAudioUrl(frontAudios[0], card.updated_at);
+                            if (url) handleManualPlay(url);
+                          }
+                        }}
+                        type="button"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                 </div>
-                {/* Answer */}
-                <div 
+
+                {/* Answer + Rich Media / Mizune fields */}
+                <div
                   className={cn(
                     "flex-1 px-6 py-4 flex flex-col",
                     isAnimating ? "overflow-hidden" : "overflow-y-auto"
                   )}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="my-auto w-full text-center flex flex-col justify-center items-center">
-                    <div className="text-center text-lg md:text-xl leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
-                      {parseHtmlContent(processHtml(card.back, "back"))}
-                    </div>
+                  <div className="my-auto w-full text-center flex flex-col justify-center items-center gap-3">
+                    {/* Optional Reading (kana / furigana) */}
+                    {card.reading && (
+                      <p className="text-sm md:text-base font-medium text-zinc-400 tracking-wide">
+                        {card.reading}
+                      </p>
+                    )}
+
+                    {/* Main Back content */}
+                    {card.back && (
+                      <div className="text-center text-lg md:text-xl leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
+                        {parseHtmlContent(processHtml(card.back, "back"))}
+                      </div>
+                    )}
+
+                    {/* Optional Definition */}
+                    {card.definition && (
+                      <div className="text-sm md:text-base text-zinc-300 leading-relaxed max-w-prose mx-auto rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-left whitespace-pre-wrap">
+                        {card.definition}
+                      </div>
+                    )}
+
+                    {/* Optional Highlighted Sentence */}
+                    {sanitizedSentence && (
+                      <div
+                        className="text-sm text-muted-foreground leading-relaxed max-w-prose mx-auto"
+                        dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
+                      />
+                    )}
+
+                    {/* Audio replay button (handles direct audio_url + card_audios) */}
                     {renderPlayButton("back")}
+
+                    {/* Optional Scene Screenshot */}
+                    {card.image_url && (
+                      <div className="w-full max-w-md mx-auto pt-1">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={card.image_url}
+                          alt="Card scene"
+                          loading="lazy"
+                          className="w-full max-h-56 object-contain rounded-xl border border-zinc-800 bg-black/40 mx-auto"
+                        />
+                      </div>
+                    )}
+
+                    {/* Optional Video Clip */}
+                    {card.video_clip_url && (
+                      <div className="w-full max-w-md mx-auto pt-1">
+                        <video
+                          src={card.video_clip_url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full max-h-56 rounded-xl border border-zinc-800 bg-black mx-auto"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
+
                 <div className="flex items-center justify-between px-5 py-3 border-t text-xs text-muted-foreground">
                   <div className="flex items-center gap-2">
-                    {card.tags.length > 0 && (
+                    {card.tags.length > 0 &&
                       card.tags.slice(0, 3).map((tag) => (
-                        <Badge key={tag} variant="secondary" className="text-xs">{tag}</Badge>
-                      ))
-                    )}
+                        <Badge key={tag} variant="secondary" className="text-xs">
+                          {tag}
+                        </Badge>
+                      ))}
                   </div>
                   <Button
                     variant="ghost"
@@ -409,7 +531,7 @@ export function StudyCardDisplay({
                       flagged ? "text-amber-500" : "text-muted-foreground"
                     )}
                     onClick={(e) => {
-                      e.stopPropagation(); // don't flip again
+                      e.stopPropagation();
                       handleFlag();
                     }}
                     type="button"

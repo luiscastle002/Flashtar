@@ -2,6 +2,11 @@ export type CardType = "basic" | "cloze" | "mixed";
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 export type GenerationStatus = "pending" | "processing" | "completed" | "failed";
 
+export type StorageSlotId = "default-supabase" | "slot-1" | "slot-2";
+export type CustomStorageSlotId = "slot-1" | "slot-2";
+export type StorageProviderType = "local-companion" | "personal-supabase" | "r2-s3";
+export type StorageSlotStatus = "connected" | "offline" | "unknown";
+
 export interface Profile {
   id: string;
   email: string;
@@ -11,6 +16,7 @@ export interface Profile {
   avatar_type: 'google' | 'custom';
   custom_avatar_path: string | null;
   preferred_language?: string | null;
+  active_storage_slot?: StorageSlotId;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +41,13 @@ export interface Flashcard {
   back: string;
   card_type: CardType;
   position: number;
+  // Rich Media / Mizune optional fields
+  sentence?: string | null;
+  reading?: string | null;
+  definition?: string | null;
+  audio_url?: string | null;
+  image_url?: string | null;
+  video_clip_url?: string | null;
   created_at: string;
   updated_at: string;
   audios?: CardAudio[];
@@ -130,6 +143,15 @@ export interface StudyCard {
   back: string;
   card_type: CardType;
   media_refs: string[];
+  // Rich Media / Mizune optional fields
+  sentence?: string | null;
+  reading?: string | null;
+  definition?: string | null;
+  audio_url?: string | null;
+  image_url?: string | null;
+  video_clip_url?: string | null;
+  // Runtime multi-storage origin tag (not persisted in Main Supabase)
+  sourceSlotId?: StorageSlotId;
   // Source tracking
   source_flashcard_id: string | null;
   source_deck_id: string | null;

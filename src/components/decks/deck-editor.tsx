@@ -24,8 +24,11 @@ import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import { AddToStudyDeckButton } from "@/components/study/add-to-study-deck-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getGooglePickerConfig } from "@/actions/integrations";
-import { mapGoogleDriveAudioAction } from "@/actions/audio";
+import { registerCardAudioUrlAction } from "@/actions/audio";
+import {
+  pickAudioFileFromDevice,
+  uploadMediaFileToActiveSlot,
+} from "@/lib/storage/upload-media-client";
 import { Input } from "@/components/ui/input";
 import {
   createFlashcard,
@@ -48,40 +51,6 @@ interface SortableCardProps {
   onDelete: (id: string) => void;
 }
 
-type GoogleSdk = {
-  gapi: {
-    load: (name: string, opts: { callback: () => void }) => void;
-  };
-  google: {
-    picker: {
-      DocsView: new (viewId: string) => {
-        setMimeTypes: (types: string) => {
-          setParent: (id: string) => unknown;
-        };
-      };
-      ViewId: {
-        DOCS: string;
-      };
-      PickerBuilder: new () => {
-        addView: (view: unknown) => {
-          setOAuthToken: (token: string) => {
-            setDeveloperKey: (key: string) => {
-              setCallback: (cb: (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => Promise<void>) => {
-                build: () => {
-                  setVisible: (visible: boolean) => void;
-                };
-              };
-            };
-          };
-        };
-      };
-      Action: {
-        PICKED: string;
-      };
-    };
-  };
-};
-
 function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onDelete }: SortableCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
@@ -98,84 +67,44 @@ function SortableCard({ card, index, onUpdate, onUpdateAudio, onDeleteAudio, onD
 
   const handleAudioPick = async (side: "front" | "back", editorInstance: Editor) => {
     try {
-      const config = await getGooglePickerConfig();
-      if ("error" in config) {
-        toast.error(config.error);
+      const file = await pickAudioFileFromDevice();
+      if (!file) return;
+
+      const uploadRes = await uploadMediaFileToActiveSlot(file);
+      if (uploadRes.error || !uploadRes.url) {
+        toast.error(uploadRes.error ?? "Failed to upload audio.");
         return;
       }
 
-      const { accessToken, audioFolderId } = config;
+      const audioHash = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const res = await registerCardAudioUrlAction({
+        flashcardId: card.id,
+        side,
+        audioUrl: uploadRes.url,
+        audioHash,
+        filename: file.name,
+        fileSize: file.size,
+      });
 
-      const showPicker = () => {
-        const win = window as unknown as GoogleSdk;
-        if (!win.gapi || !win.google) {
-          toast.error("Google Picker SDK failed to load.");
-          return;
-        }
-        win.gapi.load("picker", {
-          callback: () => {
-            const view = new win.google.picker.DocsView(win.google.picker.ViewId.DOCS)
-              .setMimeTypes("audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg")
-              .setParent(audioFolderId);
-
-            const picker = new win.google.picker.PickerBuilder()
-              .addView(view)
-              .setOAuthToken(accessToken)
-              .setDeveloperKey("")
-              .setCallback(async (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => {
-                if (data.action === win.google.picker.Action.PICKED) {
-                  const doc = data.docs[0];
-                  const res = await mapGoogleDriveAudioAction({
-                    flashcardId: card.id,
-                    side,
-                    fileId: doc.id,
-                    filename: doc.name,
-                    fileSize: doc.sizeBytes,
-                  });
-
-                  if ("error" in res && res.error) {
-                    toast.error(res.error);
-                  } else if (res.normalizedName && res.audioRef) {
-                    onUpdateAudio(card.id, res.audioRef);
-                    // Insert node in Tiptap at end of content
-                    editorInstance.chain().focus().insertContentAt(editorInstance.state.doc.content.size, {
-                      type: "audio",
-                      attrs: {
-                        audioId: res.audioRef.id,
-                      },
-                    }).run();
-                    toast.success("Audio file inserted!");
-                  }
-                }
-              })
-              .build();
-            picker.setVisible(true);
-          },
-        });
-      };
-
-      const win = window as unknown as GoogleSdk;
-      if (!win.gapi) {
-        const script = document.createElement("script");
-        script.src = "https://apis.google.com/js/api.js";
-        script.onload = () => {
-          const winG = window as unknown as GoogleSdk;
-          if (!winG.google) {
-            const gisScript = document.createElement("script");
-            gisScript.src = "https://accounts.google.com/gsi/client";
-            gisScript.onload = () => showPicker();
-            document.body.appendChild(gisScript);
-          } else {
-            showPicker();
-          }
-        };
-        document.body.appendChild(script);
-      } else {
-        showPicker();
+      if ("error" in res && res.error) {
+        toast.error(res.error);
+      } else if (res.audioRef) {
+        onUpdateAudio(card.id, res.audioRef);
+        editorInstance
+          .chain()
+          .focus()
+          .insertContentAt(editorInstance.state.doc.content.size, {
+            type: "audio",
+            attrs: {
+              audioId: res.audioRef.id,
+            },
+          })
+          .run();
+        toast.success("Audio file uploaded!");
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(errMsg || "Failed to load Google Picker");
+      toast.error(errMsg || "Failed to upload audio");
     }
   };
 

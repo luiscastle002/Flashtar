@@ -20,6 +20,11 @@ import { getDeckIconUrl } from "@/lib/utils/image";
 import { formatDate, pluralize } from "@/lib/utils";
 import { CountryFlag } from "@/components/shared/country-flag";
 import { FramedCard } from "@/components/ui/framed";
+import {
+  getUserCompanionClientConfigs,
+  loadPersonalSupabaseDeckCards,
+} from "@/lib/storage/merged-loader";
+import { isCardDueNow } from "@/lib/storage/providers/local-companion";
 
 
 interface StudyDeckPageProps {
@@ -48,10 +53,12 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [profile, deckData, dueCounts] = await Promise.all([
+  const [profile, deckData, dueCounts, personalRes, companionConfigs] = await Promise.all([
     getProfile(),
     getStudyDeckWithSettings(deckId),
     getDeckDueCounts(deckId),
+    loadPersonalSupabaseDeckCards(user.id, deckId),
+    getUserCompanionClientConfigs(user.id),
   ]);
 
   if (!deckData) notFound();
@@ -94,17 +101,31 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
       direction,
       limit: 100, // Display only 100 cards per page
     });
-    cards = cardData.cards;
-    totalCards = cardData.count;
+    const mainTagged: StudyCard[] = cardData.cards.map((c) => ({
+      ...c,
+      sourceSlotId: "default-supabase" as const,
+    }));
+    const filteredPersonal = search?.trim()
+      ? personalRes.cards.filter(
+          (c) =>
+            c.front.toLowerCase().includes(search.toLowerCase()) ||
+            c.back.toLowerCase().includes(search.toLowerCase()) ||
+            (c.sentence ?? "").toLowerCase().includes(search.toLowerCase())
+        )
+      : personalRes.cards;
+    cards = page === 1 ? [...mainTagged, ...filteredPersonal] : mainTagged;
+    totalCards = cardData.count + personalRes.cards.length;
     useKeyset = cardData.useKeyset;
     nextCursor = cardData.nextCursor;
     prevCursor = cardData.prevCursor;
   }
 
-  const totalDue = dueCounts?.total_due ?? 0;
+  const personalDue = personalRes.cards.filter((c) => isCardDueNow(c)).length;
+  const totalDue = (dueCounts?.total_due ?? 0) + personalDue;
   const newCount = dueCounts?.new_count ?? 0;
   const learnCount = dueCounts?.learn_count ?? 0;
   const reviewCount = dueCounts?.review_count ?? 0;
+  const canStartSession = totalDue > 0 || companionConfigs.length > 0;
 
   const customIconUrl = getDeckIconUrl(deck.custom_icon_path);
 
@@ -167,13 +188,13 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
             </Button>
             <Button
               size="sm"
-              disabled={totalDue === 0}
-              asChild={totalDue > 0}
+              disabled={!canStartSession}
+              asChild={canStartSession}
             >
-              {totalDue > 0 ? (
+              {canStartSession ? (
                 <Link href={`/study/${deckId}/session`}>
                   <Play className="h-4 w-4 mr-1.5" />
-                  Study Now ({totalDue})
+                  {totalDue > 0 ? `Study Now (${totalDue})` : "Study Now"}
                 </Link>
               ) : (
                 <>
@@ -203,6 +224,8 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
               nextCursor={nextCursor}
               prevCursor={prevCursor}
               deckId={deckId}
+              companionConfigs={companionConfigs}
+              serverOfflineNotices={personalRes.offlineNotices}
             />
           ) : (
             <FramedCard corners="all" className="flex flex-col items-center justify-center p-12 text-center space-y-4">

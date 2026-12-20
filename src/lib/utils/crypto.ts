@@ -7,10 +7,10 @@ const KEY_LENGTH = 32;
 const ITERATIONS = 10000;
 
 function getEncryptionKey(): Buffer {
-  const secret = process.env.DRIVE_TOKEN_ENCRYPTION_KEY;
+  const secret = process.env.STORAGE_ENCRYPTION_KEY || process.env.DRIVE_TOKEN_ENCRYPTION_KEY;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
-      throw new Error("DRIVE_TOKEN_ENCRYPTION_KEY environment variable is missing.");
+      throw new Error("STORAGE_ENCRYPTION_KEY environment variable is missing.");
     }
     // Fallback for development/testing
     return crypto.scryptSync("dev-fallback-secret-key-please-change-in-prod", "salt", KEY_LENGTH);

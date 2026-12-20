@@ -12,46 +12,26 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { StudyCardListItem } from "./study-card-list-item";
+import { OfflineSlotBanner } from "@/components/study/offline-slot-banner";
 import { bulkDeleteStudyCards, bulkSuspendStudyCards, bulkUnsuspendStudyCards, bulkUpdateStudyCards } from "@/actions/imports";
-import { getGooglePickerConfig } from "@/actions/integrations";
-import { mapGoogleDriveAudioAction } from "@/actions/audio";
+import { registerCardAudioUrlAction } from "@/actions/audio";
+import {
+  deletePersonalSlotCardAction,
+  patchPersonalSlotCardAction,
+} from "@/actions/storage-slots";
+import {
+  deleteLocalCompanionCard,
+  fetchLocalCompanionDeckCards,
+  patchLocalCompanionCard,
+} from "@/lib/storage/providers/local-companion";
+import {
+  pickAudioFileFromDevice,
+  uploadMediaFileToActiveSlot,
+} from "@/lib/storage/upload-media-client";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
-import type { StudyCard, CardAudio } from "@/types";
+import type { StudyCard, CardAudio, CustomStorageSlotId } from "@/types";
+import type { LocalCompanionClientConfig, OfflineSlotNotice } from "@/lib/storage/types";
 import type { Editor } from "@tiptap/react";
-
-type GoogleSdk = {
-  gapi: {
-    load: (name: string, opts: { callback: () => void }) => void;
-  };
-  google: {
-    picker: {
-      DocsView: new (viewId: string) => {
-        setMimeTypes: (types: string) => {
-          setParent: (id: string) => unknown;
-        };
-      };
-      ViewId: {
-        DOCS: string;
-      };
-      PickerBuilder: new () => {
-        addView: (view: unknown) => {
-          setOAuthToken: (token: string) => {
-            setDeveloperKey: (key: string) => {
-              setCallback: (cb: (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => Promise<void>) => {
-                build: () => {
-                  setVisible: (visible: boolean) => void;
-                };
-              };
-            };
-          };
-        };
-      };
-      Action: {
-        PICKED: string;
-      };
-    };
-  };
-};
 
 interface StudyCardListManagerProps {
   initialCards: StudyCard[];
@@ -60,6 +40,8 @@ interface StudyCardListManagerProps {
   nextCursor: string | null;
   prevCursor: string | null;
   deckId: string;
+  companionConfigs?: LocalCompanionClientConfig[];
+  serverOfflineNotices?: OfflineSlotNotice[];
 }
 
 export function StudyCardListManager({
@@ -69,12 +51,51 @@ export function StudyCardListManager({
   nextCursor,
   prevCursor,
   deckId,
+  companionConfigs = [],
+  serverOfflineNotices = [],
 }: StudyCardListManagerProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsRef = React.useRef(searchParams);
   searchParamsRef.current = searchParams;
+
+  const [companionCards, setCompanionCards] = useState<StudyCard[]>([]);
+  const [offlineNotices, setOfflineNotices] = useState<OfflineSlotNotice[]>(serverOfflineNotices);
+
+  // Fetch Local Companion cards for this deck in the browser
+  useEffect(() => {
+    if (companionConfigs.length === 0) return;
+
+    let cancelled = false;
+    async function loadCompanion() {
+      const fetched: StudyCard[] = [];
+      const clientOffline: OfflineSlotNotice[] = [];
+
+      for (const cfg of companionConfigs) {
+        const res = await fetchLocalCompanionDeckCards(cfg, deckId);
+        if (res.offline) {
+          clientOffline.push({
+            slotId: cfg.slotId,
+            label: cfg.label || "Local DB",
+            provider: "local-companion",
+            reason: res.error,
+          });
+        } else {
+          fetched.push(...res.cards);
+        }
+      }
+
+      if (cancelled) return;
+      setOfflineNotices([...serverOfflineNotices, ...clientOffline]);
+      setCompanionCards(fetched);
+    }
+
+    loadCompanion();
+    return () => {
+      cancelled = true;
+    };
+  }, [companionConfigs, deckId, serverOfflineNotices]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
@@ -125,88 +146,49 @@ export function StudyCardListManager({
   const handleAudioPick = async (side: "front" | "back", editorInstance: Editor) => {
     if (!editingCard) return;
     try {
-      const config = await getGooglePickerConfig();
-      if ("error" in config) {
-        toast.error(config.error);
+      const file = await pickAudioFileFromDevice();
+      if (!file) return;
+
+      const uploadRes = await uploadMediaFileToActiveSlot(file);
+      if (uploadRes.error || !uploadRes.url) {
+        toast.error(uploadRes.error ?? "Failed to upload audio.");
         return;
       }
 
-      const { accessToken, audioFolderId } = config;
+      if (!editingCard.source_flashcard_id) {
+        toast.info("Audio uploaded to your active storage slot.");
+        return;
+      }
 
-      const showPicker = () => {
-        const win = window as unknown as GoogleSdk;
-        if (!win.gapi || !win.google) {
-          toast.error("Google Picker SDK failed to load.");
-          return;
-        }
-        win.gapi.load("picker", {
-          callback: () => {
-            const view = new win.google.picker.DocsView(win.google.picker.ViewId.DOCS)
-              .setMimeTypes("audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg")
-              .setParent(audioFolderId);
+      const audioHash = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const res = await registerCardAudioUrlAction({
+        flashcardId: editingCard.source_flashcard_id,
+        side,
+        audioUrl: uploadRes.url,
+        audioHash,
+        filename: file.name,
+        fileSize: file.size,
+      });
 
-            const picker = new win.google.picker.PickerBuilder()
-              .addView(view)
-              .setOAuthToken(accessToken)
-              .setDeveloperKey("")
-              .setCallback(async (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => {
-                if (data.action === win.google.picker.Action.PICKED) {
-                  const doc = data.docs[0];
-                  if (!editingCard.source_flashcard_id) {
-                    toast.error("Cannot map audio to a card without a source flashcard.");
-                    return;
-                  }
-                  const res = await mapGoogleDriveAudioAction({
-                    flashcardId: editingCard.source_flashcard_id,
-                    side,
-                    fileId: doc.id,
-                    filename: doc.name,
-                    fileSize: doc.sizeBytes,
-                  });
-
-                  if ("error" in res && res.error) {
-                    toast.error(res.error);
-                  } else if (res.normalizedName && res.audioRef) {
-                    handleUpdateAudio(editingCard.id, res.audioRef);
-                    // Focus and insert content at end
-                    editorInstance.chain().focus().insertContentAt(editorInstance.state.doc.content.size, {
-                      type: "audio",
-                      attrs: {
-                        audioId: res.audioRef.id,
-                      },
-                    }).run();
-                    toast.success("Audio file inserted!");
-                  }
-                }
-              })
-              .build();
-            picker.setVisible(true);
-          },
-        });
-      };
-
-      const win = window as unknown as GoogleSdk;
-      if (!win.gapi) {
-        const script = document.createElement("script");
-        script.src = "https://apis.google.com/js/api.js";
-        script.onload = () => {
-          const winG = window as unknown as GoogleSdk;
-          if (!winG.google) {
-            const gisScript = document.createElement("script");
-            gisScript.src = "https://accounts.google.com/gsi/client";
-            gisScript.onload = () => showPicker();
-            document.body.appendChild(gisScript);
-          } else {
-            showPicker();
-          }
-        };
-        document.body.appendChild(script);
-      } else {
-        showPicker();
+      if ("error" in res && res.error) {
+        toast.error(res.error);
+      } else if (res.audioRef) {
+        handleUpdateAudio(editingCard.id, res.audioRef);
+        editorInstance
+          .chain()
+          .focus()
+          .insertContentAt(editorInstance.state.doc.content.size, {
+            type: "audio",
+            attrs: {
+              audioId: res.audioRef.id,
+            },
+          })
+          .run();
+        toast.success("Audio file uploaded!");
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(errMsg || "Failed to load Google Picker");
+      toast.error(errMsg || "Failed to upload audio");
     }
   };
 
@@ -253,7 +235,18 @@ export function StudyCardListManager({
     setPrevEditOpen(editOpen);
   }, [editOpen, prevEditOpen]);
 
-  const allPageIds = initialCards.map((c) => c.id);
+  const filteredCompanionCards = searchVal.trim()
+    ? companionCards.filter(
+        (c) =>
+          c.front.toLowerCase().includes(searchVal.toLowerCase()) ||
+          c.back.toLowerCase().includes(searchVal.toLowerCase()) ||
+          (c.sentence ?? "").toLowerCase().includes(searchVal.toLowerCase())
+      )
+    : companionCards;
+
+  const mergedCards = currentPage === 1 ? [...initialCards, ...filteredCompanionCards] : initialCards;
+
+  const allPageIds = mergedCards.map((c) => c.id);
   const isAllSelected = allPageIds.length > 0 && allPageIds.every((id) => selectedIds.has(id));
 
   const handleToggleSelectAll = () => {
@@ -354,14 +347,50 @@ export function StudyCardListManager({
     setIsMutating(true);
     try {
       const ids = Array.from(selectedIds);
-      const res = await bulkDeleteStudyCards(ids, deckId);
-      if (res.error) {
-        toast.error(res.error);
-      } else {
-        toast.success(`Successfully deleted ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
-        setSelectedIds(new Set());
-        router.refresh();
+      const mainIds: string[] = [];
+      const externalCards: StudyCard[] = [];
+
+      for (const id of ids) {
+        const card = mergedCards.find((c) => c.id === id);
+        if (card?.sourceSlotId && card.sourceSlotId !== "default-supabase") {
+          externalCards.push(card);
+        } else {
+          mainIds.push(id);
+        }
       }
+
+      if (mainIds.length > 0) {
+        const res = await bulkDeleteStudyCards(mainIds, deckId);
+        if (res.error) {
+          toast.error(res.error);
+          return;
+        }
+      }
+
+      for (const extCard of externalCards) {
+        const companionCfg = companionConfigs.find((c) => c.slotId === extCard.sourceSlotId);
+        if (companionCfg) {
+          const res = await deleteLocalCompanionCard(companionCfg, extCard.id);
+          if (res.error) {
+            toast.error(res.error);
+            return;
+          }
+          setCompanionCards((prev) => prev.filter((c) => c.id !== extCard.id));
+        } else {
+          const res = await deletePersonalSlotCardAction({
+            slotId: extCard.sourceSlotId as CustomStorageSlotId,
+            cardId: extCard.id,
+          });
+          if (res.error) {
+            toast.error(res.error);
+            return;
+          }
+        }
+      }
+
+      toast.success(`Successfully deleted ${ids.length} ${ids.length === 1 ? "card" : "cards"}.`);
+      setSelectedIds(new Set());
+      router.refresh();
     } catch {
       toast.error("Save failed");
     } finally {
@@ -413,7 +442,7 @@ export function StudyCardListManager({
   const handleOpenEdit = () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 1) {
-      const card = initialCards.find((c) => c.id === ids[0]);
+      const card = mergedCards.find((c) => c.id === ids[0]);
       if (card) {
         setEditingCard(card);
         setDeletedAudioIds([]);
@@ -435,6 +464,47 @@ export function StudyCardListManager({
     setIsMutating(true);
     try {
       const ids = editingCard ? [editingCard.id] : Array.from(selectedIds);
+      const targetCard = editingCard ?? (ids.length === 1 ? mergedCards.find((c) => c.id === ids[0]) : undefined);
+
+      // Route single external card edit to its sourceSlotId
+      if (targetCard && targetCard.sourceSlotId && targetCard.sourceSlotId !== "default-supabase") {
+        const companionCfg = companionConfigs.find((c) => c.slotId === targetCard.sourceSlotId);
+        const parsedTags = editTags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean);
+
+        if (companionCfg) {
+          const res = await patchLocalCompanionCard(companionCfg, targetCard.id, {
+            front: editFront,
+            back: editBack,
+            tags: parsedTags,
+          });
+          if (res.error) {
+            toast.error(res.error);
+          } else if (res.card) {
+            setCompanionCards((prev) =>
+              prev.map((c) => (c.id === targetCard.id ? res.card! : c))
+            );
+            toast.success("Card updated.");
+          }
+          return;
+        }
+
+        const res = await patchPersonalSlotCardAction({
+          slotId: targetCard.sourceSlotId as CustomStorageSlotId,
+          cardId: targetCard.id,
+          patch: { front: editFront, back: editBack, tags: parsedTags },
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success("Card updated.");
+          router.refresh();
+        }
+        return;
+      }
+
       let updates: {
         front?: string;
         back?: string;
@@ -628,6 +698,9 @@ export function StudyCardListManager({
         </div>
       )}
 
+      {/* Offline Slot Banner */}
+      {offlineNotices.length > 0 && <OfflineSlotBanner notices={offlineNotices} />}
+
       {/* Cards list */}
       <div 
         className="rounded-lg border bg-card overflow-hidden"
@@ -639,7 +712,7 @@ export function StudyCardListManager({
             <Checkbox
               checked={isAllSelected}
               onCheckedChange={handleToggleSelectAll}
-              disabled={initialCards.length === 0}
+              disabled={mergedCards.length === 0}
               aria-label="Select all visible cards"
             />
           </div>
@@ -648,7 +721,7 @@ export function StudyCardListManager({
           </span>
         </div>
 
-        {initialCards.length === 0 ? (
+        {mergedCards.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground text-sm">
             {isPending ? (
               <div className="flex items-center justify-center gap-2">
@@ -661,7 +734,7 @@ export function StudyCardListManager({
           </div>
         ) : (
           <div className={`divide-y transition-opacity ${isPending ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
-            {initialCards.map((card) => (
+            {mergedCards.map((card) => (
               <StudyCardListItem
                 key={card.id}
                 card={card}

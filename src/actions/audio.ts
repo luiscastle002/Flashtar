@@ -2,18 +2,27 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getTtsProvider, generateAudioHash, type TtsOptions } from "@/lib/tts/tts";
-import { getGoogleAccessTokenForUser, uploadAudioFileToDrive, waitForDriveFileReady, deleteAudioFileFromDrive } from "@/lib/integrations/google";
 import { getCurrentUser } from "@/lib/queries/user";
 import type { CardAudio } from "@/types";
 import * as cheerio from "cheerio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { preprocessTextForAudio } from "@/lib/tts/preprocessor";
+import { getUserDecryptedStorageSlots, isR2Config } from "@/lib/storage/merged-loader";
+import { uploadPersonalSupabaseMedia } from "@/lib/storage/providers/personal-supabase";
+import { uploadR2S3Media } from "@/lib/storage/providers/r2-s3";
+import type {
+  LocalCompanionClientConfig,
+  LocalCompanionCredentials,
+  LocalCompanionPublicConfig,
+  PersonalSupabaseCredentials,
+  PersonalSupabasePublicConfig,
+} from "@/lib/storage/types";
 
 export interface GenerateCardAudioParams {
   flashcardId: string;
   side: "front" | "back";
   text: string;
-  providerId: string; // "openai" only (Google Cloud TTS disabled)
+  providerId: string; // "openai" only
   voiceId: string;
   language: string;
   options?: TtsOptions;
@@ -34,14 +43,13 @@ async function appendAudioSpanToCardHtml(
 
   if (card) {
     const targetHtml = side === "front" ? card.front : card.back;
-    
-    // Check if already contains the audio span
+
     if (targetHtml.includes(`data-audio-id="${cardAudioId}"`)) {
       return;
     }
 
     const newSpan = `<span data-type="audio" data-audio-id="${cardAudioId}"></span>`;
-    
+
     let updatedHtml = targetHtml;
     if (targetHtml.endsWith("</p>")) {
       updatedHtml = targetHtml.replace(/<\/p>$/, `${newSpan}</p>`);
@@ -49,13 +57,11 @@ async function appendAudioSpanToCardHtml(
       updatedHtml = `${targetHtml}${newSpan}`;
     }
 
-    // Save to flashcards
     await supabase
       .from("flashcards")
       .update({ [side]: updatedHtml })
       .eq("id", flashcardId);
 
-    // Sync to study_cards if it exists
     await supabase
       .from("study_cards")
       .update({ [side]: updatedHtml })
@@ -64,8 +70,8 @@ async function appendAudioSpanToCardHtml(
 }
 
 /**
- * Generates speech for a specific flashcard side and uploads it to the user's Google Drive.
- * Implements Content-Addressable Storage (CAS) caching, atomic credits, and failure rollback.
+ * Generates AI TTS speech for a flashcard side and stores it in the user's active custom storage slot.
+ * If the user's active slot is `default-supabase` (text-only), returns `MEDIA_REQUIRES_CUSTOM_SLOT`.
  */
 export async function generateCardAudioAction({
   flashcardId,
@@ -75,8 +81,25 @@ export async function generateCardAudioAction({
   voiceId,
   language,
   options,
-  sourceSide
-}: GenerateCardAudioParams) {
+  sourceSide,
+}: GenerateCardAudioParams): Promise<{
+  success?: boolean;
+  cached?: boolean;
+  audioFileId?: string;
+  audioUrl?: string;
+  reason?: string;
+  error?: string;
+  pendingLocalUpload?: {
+    filename: string;
+    audioHash: string;
+    audioBase64: string;
+    durationSeconds: number;
+    fileSize: number;
+    voiceId: string;
+    language: string;
+    companionConfig: LocalCompanionClientConfig;
+  };
+}> {
   const user = await getCurrentUser();
   if (!user) return { error: "errors.auth.not_authenticated" };
 
@@ -85,45 +108,36 @@ export async function generateCardAudioAction({
   const cleanText = await preprocessTextForAudio(text, language);
   if (!cleanText) return { success: false, reason: "Text is empty" };
 
-  // Enforce OpenAI TTS only
   const effectiveProviderId = "openai";
-
-  console.log("[Audio] generateCardAudioAction: starting", { 
-    flashcardId, 
-    side, 
-    provider: "openai-tts", 
-    voice: voiceId, 
-    textLength: cleanText.length 
-  });
-
   const supabase = await createClient();
 
-  // 1. Get Google Drive connection info
-  const { data: connection } = await supabase
-    .from("user_google_drive_connections")
-    .select("connection_status")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!connection || connection.connection_status !== "connected") {
-    console.error("[Audio Error] generateCardAudioAction: Drive not connected. Status:", connection?.connection_status ?? "no record");
-    return { error: "Google Drive is not connected or requires reconnection." };
+  // 1. Check active storage slot — Default Supabase is text-only (no media storage)
+  const { activeSlot, slots } = await getUserDecryptedStorageSlots(user.id);
+  if (activeSlot === "default-supabase") {
+    return {
+      error: "MEDIA_REQUIRES_CUSTOM_SLOT",
+    };
   }
 
-  // 2. Generate cache hash for Content-Addressable Storage (CAS) check
+  const targetSlot = slots.find((s) => s.slotId === activeSlot);
+  if (!targetSlot) {
+    return {
+      error: "MEDIA_REQUIRES_CUSTOM_SLOT",
+    };
+  }
+
+  // 2. Content-Addressable Storage (CAS) hash check
   const audioHash = generateAudioHash(cleanText, effectiveProviderId, voiceId, language, options);
 
-  // 3. Cache Check (Deduplication)
   const { data: existingFile } = await supabase
     .from("audio_files")
-    .select("id")
+    .select("id, file_id, provider")
     .eq("user_id", user.id)
     .eq("audio_hash", audioHash)
-    .single();
+    .eq("provider", "url")
+    .maybeSingle();
 
   if (existingFile) {
-    // Cache HIT: Link this card side to the existing audio file
-    console.log("[Audio] generateCardAudioAction: CAS cache HIT", { flashcardId, side, existingFileId: existingFile.id });
     const { data: newCardAudio, error: refError } = await supabase
       .from("card_audios")
       .insert({
@@ -132,365 +146,206 @@ export async function generateCardAudioAction({
         audio_file_id: existingFile.id,
         original_filename: `${audioHash}.mp3`,
         normalized_filename: `${audioHash}.mp3`,
-        source_type: sourceSide || side
+        source_type: sourceSide || side,
       })
       .select("id")
       .single();
 
     if (refError || !newCardAudio) {
-      console.error("[Audio Error] generateCardAudioAction: cache hit reference mapping failed:", refError);
       return { error: refError?.message || "Failed to create card audio reference" };
     }
 
     await appendAudioSpanToCardHtml(supabase, flashcardId, side, newCardAudio.id);
-
-    console.log("[Audio]", {
-      cardId: flashcardId,
-      generated: false,
-      uploaded: false,
-      driveFileId: null,
-      audioFileId: existingFile.id,
-      mapped: true
-    });
-
-    return { success: true, cached: true, audioFileId: existingFile.id };
+    return { success: true, cached: true, audioFileId: existingFile.id, audioUrl: existingFile.file_id };
   }
 
-  // Cache MISS: Generate audio, deduct credits, and upload
-  const charCount = cleanText.length;
-  console.log("[Audio] generateCardAudioAction: CAS cache MISS — will generate TTS", { flashcardId, side, charCount });
-
-  // 4. Idempotency Key Formulation
-  const idempotencyKey = `${flashcardId}:${side}:${voiceId}`;
-
-  // 5. Atomic Credit Reservation
-  const { data: reserved, error: reserveError } = await supabase.rpc("reserve_audio_credits", {
-    p_user_id: user.id,
-    p_chars: charCount,
-    p_idempotency_key: idempotencyKey
-  });
-
-  if (reserveError || !reserved) {
-    console.error("[Audio Error] Character credits reservation failed:", reserveError);
-    return { error: reserveError ? reserveError.message : "quota_exceeded" };
-  }
-
+  // 3. Generate TTS Audio
   let audioBuffer: Buffer;
   let durationSeconds = 0;
   let fileSize = 0;
 
-  // 6. Generate TTS Audio
   try {
     const tts = getTtsProvider(effectiveProviderId);
     const ttsRes = await tts.generateAudio(cleanText, voiceId, language, options);
     audioBuffer = ttsRes.audioBuffer;
     fileSize = audioBuffer.length;
-    
-    // Estimate duration
     durationSeconds = parseFloat((fileSize / 4000).toFixed(2));
-
-    console.log("[Audio]", {
-      cardId: flashcardId,
-      generated: true,
-      uploaded: false,
-      driveFileId: null,
-      audioFileId: null,
-      mapped: false
-    });
   } catch (ttsErr: unknown) {
-    console.error("[Audio Error] TTS Generation failed:", ttsErr);
-    // Release credit reservation on failure
-    await supabase.rpc("release_audio_credits", {
-      p_user_id: user.id,
-      p_idempotency_key: idempotencyKey
-    });
-    return { error: `TTS Generation failed: ${ttsErr instanceof Error ? ttsErr.message : String(ttsErr)}` };
+    return {
+      error: `TTS Generation failed: ${ttsErr instanceof Error ? ttsErr.message : String(ttsErr)}`,
+    };
   }
 
-  // 7. Get access token and upload to Google Drive
-  let fileId = "";
-  let accessToken = "";
-  try {
-    accessToken = await getGoogleAccessTokenForUser(user.id);
-    const uploadRes = await uploadAudioFileToDrive(user.id, accessToken, `${audioHash}.mp3`, audioBuffer);
-    fileId = uploadRes.fileId;
+  const filename = `${audioHash}.mp3`;
 
-    console.log("[Audio]", {
-      cardId: flashcardId,
-      generated: true,
-      uploaded: true,
-      driveFileId: fileId,
-      audioFileId: null,
-      mapped: false
-    });
-  } catch (uploadErr: unknown) {
-    console.error("[Audio Error] Google Drive upload failed:", uploadErr);
-    // Release credit reservation
-    await supabase.rpc("release_audio_credits", {
-      p_user_id: user.id,
-      p_idempotency_key: idempotencyKey
-    });
+  // 4. Local Companion Server must receive the upload from the browser
+  if (targetSlot.provider === "local-companion") {
+    const pub = targetSlot.publicConfig as LocalCompanionPublicConfig;
+    const creds = targetSlot.credentials as LocalCompanionCredentials;
+    return {
+      success: true,
+      pendingLocalUpload: {
+        filename,
+        audioHash,
+        audioBase64: audioBuffer.toString("base64"),
+        durationSeconds,
+        fileSize,
+        voiceId,
+        language,
+        companionConfig: {
+          slotId: targetSlot.slotId,
+          label: targetSlot.label,
+          baseUrl: pub.baseUrl,
+          apiToken: creds.apiToken,
+        },
+      },
+    };
+  }
 
-    if (uploadErr instanceof Error && uploadErr.message === "GOOGLE_DRIVE_QUOTA_EXCEEDED") {
-      return { error: "quota_exceeded" };
+  // 5. Upload server-side to Personal Supabase Storage or Cloudflare R2 / S3
+  const storageKey = `${user.id}/tts/${filename}`;
+  let uploadedUrl: string | undefined;
+
+  if (targetSlot.provider === "personal-supabase") {
+    const uploadRes = await uploadPersonalSupabaseMedia(
+      targetSlot.publicConfig as PersonalSupabasePublicConfig,
+      targetSlot.credentials as PersonalSupabaseCredentials,
+      storageKey,
+      audioBuffer,
+      "audio/mpeg"
+    );
+    if (uploadRes.error || !uploadRes.url) {
+      return { error: `Personal Supabase upload failed: ${uploadRes.error || "Unknown error"}` };
     }
-
-    return { error: `Google Drive upload failed: ${uploadErr instanceof Error ? uploadErr.message : String(uploadErr)}` };
-  }
-
-  // 8. Google Drive File Verification Check (Step 3)
-  const isReady = await waitForDriveFileReady(accessToken, fileId, 3, 500);
-  if (!isReady) {
-    console.error(`[Audio Error] Google Drive file ${fileId} not ready after upload.`);
-    try {
-      await deleteAudioFileFromDrive(accessToken, fileId);
-    } catch (cleanupErr) {
-      console.error("[Audio Error] Failed to delete file on readiness failure:", cleanupErr);
+    uploadedUrl = uploadRes.url;
+  } else if (isR2Config(targetSlot)) {
+    const uploadRes = await uploadR2S3Media(
+      targetSlot.publicConfig,
+      targetSlot.credentials,
+      storageKey,
+      audioBuffer,
+      "audio/mpeg"
+    );
+    if (uploadRes.error || !uploadRes.url) {
+      return { error: `R2/S3 upload failed: ${uploadRes.error || "Unknown error"}` };
     }
-    await supabase.rpc("release_audio_credits", {
-      p_user_id: user.id,
-      p_idempotency_key: idempotencyKey
-    });
-    return { error: "Google Drive upload verification failed (file not accessible)." };
+    uploadedUrl = uploadRes.url;
+  } else {
+    return { error: "Unsupported active storage provider." };
   }
 
-  // 9. Save audio file metadata (Step 2 Rollback on DB failure)
+  return registerCardAudioUrlAction({
+    flashcardId,
+    side,
+    audioUrl: uploadedUrl,
+    audioHash,
+    filename,
+    voiceId,
+    language,
+    fileSize,
+    durationSeconds,
+    sourceSide,
+  });
+}
+
+/**
+ * Registers an uploaded audio URL (from Personal Supabase, R2/S3, or Local Companion)
+ * in `audio_files` + `card_audios` and updates `flashcards.audio_url` / `study_cards.audio_url`.
+ */
+export async function registerCardAudioUrlAction({
+  flashcardId,
+  side,
+  audioUrl,
+  audioHash,
+  filename,
+  voiceId = "openai",
+  language = "en",
+  fileSize,
+  durationSeconds,
+  sourceSide,
+}: {
+  flashcardId: string;
+  side: "front" | "back";
+  audioUrl: string;
+  audioHash: string;
+  filename: string;
+  voiceId?: string;
+  language?: string;
+  fileSize?: number;
+  durationSeconds?: number;
+  sourceSide?: "front" | "back" | "custom";
+}) {
+  const user = await getCurrentUser();
+  if (!user) return { error: "errors.auth.not_authenticated" };
+
+  const supabase = await createClient();
+
   const { data: newFile, error: fileSaveError } = await supabase
     .from("audio_files")
-    .insert({
-      user_id: user.id,
-      audio_hash: audioHash,
-      provider: "google-drive",
-      file_id: fileId,
-      voice_id: voiceId,
-      language: language,
-      file_size: fileSize,
-      duration_seconds: durationSeconds
-    })
-    .select()
+    .upsert(
+      {
+        user_id: user.id,
+        audio_hash: audioHash,
+        provider: "url",
+        file_id: audioUrl,
+        voice_id: voiceId,
+        language,
+        file_size: fileSize ?? null,
+        duration_seconds: durationSeconds ?? null,
+      },
+      { onConflict: "user_id,audio_hash" }
+    )
+    .select("id")
     .single();
 
   if (fileSaveError || !newFile) {
-    console.error("[Audio Error] Failed to save audio file metadata:", fileSaveError);
-    // Cleanup Drive file and release credits
-    try {
-      await deleteAudioFileFromDrive(accessToken, fileId);
-    } catch (cleanupErr) {
-      console.error("[Audio Error] Failed to delete file on DB metadata save failure:", cleanupErr);
-    }
-    await supabase.rpc("release_audio_credits", {
-      p_user_id: user.id,
-      p_idempotency_key: idempotencyKey
-    });
     return { error: `Failed to save audio file metadata: ${fileSaveError?.message}` };
   }
 
-  // 10. Insert card audio reference (Step 2 Rollback on DB failure)
   const { data: newCardAudio, error: refError } = await supabase
     .from("card_audios")
     .insert({
       flashcard_id: flashcardId,
       side,
       audio_file_id: newFile.id,
-      original_filename: `${audioHash}.mp3`,
-      normalized_filename: `${audioHash}.mp3`,
-      source_type: sourceSide || side
+      original_filename: filename,
+      normalized_filename: filename.trim().toLowerCase().normalize("NFC"),
+      source_type: sourceSide || side,
     })
-    .select("id")
+    .select(`
+      id,
+      side,
+      original_filename,
+      normalized_filename,
+      audio_files (
+        file_id,
+        provider,
+        voice_id,
+        language,
+        duration_seconds
+      )
+    `)
     .single();
 
   if (refError || !newCardAudio) {
-    console.error("[Audio Error] Failed to create card audio reference:", refError);
-    // Cleanup Drive file, delete audio_files record, and release credits
-    await supabase.from("audio_files").delete().eq("id", newFile.id);
-    try {
-      await deleteAudioFileFromDrive(accessToken, fileId);
-    } catch (cleanupErr) {
-      console.error("[Audio Error] Failed to delete file on DB mapping failure:", cleanupErr);
-    }
-    await supabase.rpc("release_audio_credits", {
-      p_user_id: user.id,
-      p_idempotency_key: idempotencyKey
-    });
     return { error: `Failed to create card audio reference: ${refError?.message || "Unknown error"}` };
   }
 
   await appendAudioSpanToCardHtml(supabase, flashcardId, side, newCardAudio.id);
 
-  // 11. Commit Audio Credits (Move from reserved to committed)
-  const { error: commitError } = await supabase.rpc("commit_audio_credits", {
-    p_user_id: user.id,
-    p_idempotency_key: idempotencyKey
-  });
+  // Also set the direct audio_url column for fast playback
+  await supabase.from("flashcards").update({ audio_url: audioUrl }).eq("id", flashcardId);
+  await supabase
+    .from("study_cards")
+    .update({ audio_url: audioUrl })
+    .eq("source_flashcard_id", flashcardId);
 
-  if (commitError) {
-    console.error("[Audio Error] Failed to commit audio credits reservation:", commitError);
-  }
-
-  // 12. Audit in usage history
-  await supabase.from("audio_usage_history").insert({
-    user_id: user.id,
-    characters_consumed: charCount,
-    action_type: "tts_generation",
-    source_details: {
-      flashcard_id: flashcardId,
-      side,
-      provider: "openai-tts",
-      voice: voiceId,
-      language
-    }
-  });
-
-  console.log("[Audio]", {
-    cardId: flashcardId,
-    generated: true,
-    uploaded: true,
-    driveFileId: fileId,
+  return {
+    success: true,
+    cached: false,
     audioFileId: newFile.id,
-    mapped: true,
-    provider: "openai-tts"
-  });
-
-  return { success: true, cached: false, audioFileId: newFile.id };
-}
-
-export interface MapGoogleDriveAudioParams {
-  flashcardId: string;
-  side: "front" | "back";
-  fileId: string;
-  filename: string;
-  fileSize?: number;
-}
-
-/**
- * Maps a manually selected Google Drive file to a flashcard side.
- */
-export async function mapGoogleDriveAudioAction({
-  flashcardId,
-  side,
-  fileId,
-  filename,
-  fileSize,
-}: MapGoogleDriveAudioParams) {
-  const user = await getCurrentUser();
-  if (!user) return { error: "errors.auth.not_authenticated" };
-
-  const supabase = await createClient();
-
-  // 1. Generate unique hash for this manual file
-  const audioHash = `manual-${fileId}`;
-
-  // 2. Check if this file metadata is already in audio_files
-  const { data: existingFile } = await supabase
-    .from("audio_files")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("audio_hash", audioHash)
-    .single();
-
-  let fileRecordId = existingFile?.id;
-
-  if (!fileRecordId) {
-    // Insert into audio_files
-    const { data: newFile, error: fileSaveError } = await supabase
-      .from("audio_files")
-      .insert({
-        user_id: user.id,
-        audio_hash: audioHash,
-        provider: "google-drive",
-        file_id: fileId,
-        voice_id: "manual",
-        language: "manual",
-        file_size: fileSize || null,
-        duration_seconds: null
-      })
-      .select()
-      .single();
-
-    if (fileSaveError || !newFile) {
-      console.error("[Audio Error] Manual mapping failed to save audio file metadata:", fileSaveError);
-      return { error: `Failed to save audio file metadata: ${fileSaveError?.message}` };
-    }
-    fileRecordId = newFile.id;
-  }
-
-  // 3. Check if card_audios record already exists
-  const { data: existingRef } = await supabase
-    .from("card_audios")
-    .select("id")
-    .eq("flashcard_id", flashcardId)
-    .eq("side", side)
-    .eq("audio_file_id", fileRecordId)
-    .single();
-
-  let returnedRef = null;
-
-  if (!existingRef) {
-    const normalized = filename.trim().toLowerCase().normalize("NFC");
-    const { data: insertedRef, error: refError } = await supabase
-      .from("card_audios")
-      .insert({
-        flashcard_id: flashcardId,
-        side,
-        audio_file_id: fileRecordId,
-        original_filename: filename,
-        normalized_filename: normalized
-      })
-      .select(`
-        id,
-        side,
-        original_filename,
-        normalized_filename,
-        audio_files (
-          file_id,
-          provider,
-          voice_id,
-          language,
-          duration_seconds
-        )
-      `)
-      .single();
-
-    if (refError) {
-      console.error("[Audio Error] Manual mapping failed to create card audio reference:", refError);
-      return { error: `Failed to create card audio reference: ${refError.message}` };
-    }
-    returnedRef = insertedRef;
-  } else {
-    // If it exists, fetch it so we can return the joined details
-    const { data: fetchedRef } = await supabase
-      .from("card_audios")
-      .select(`
-        id,
-        side,
-        original_filename,
-        normalized_filename,
-        audio_files (
-          file_id,
-          provider,
-          voice_id,
-          language,
-          duration_seconds
-        )
-      `)
-      .eq("id", existingRef.id)
-      .single();
-    returnedRef = fetchedRef;
-  }
-
-  console.log("[Audio]", {
-    cardId: flashcardId,
-    generated: false,
-    uploaded: true,
-    driveFileId: fileId,
-    audioFileId: fileRecordId,
-    mapped: true,
-  });
-
-  return { 
-    success: true, 
-    normalizedName: filename.trim().normalize("NFC"),
-    audioRef: returnedRef as unknown as CardAudio
+    audioUrl,
+    audioRef: newCardAudio as unknown as CardAudio,
   };
 }
 
@@ -503,7 +358,6 @@ export async function unmapCardAudioAction(cardAudioId: string) {
 
   const supabase = await createClient();
 
-  // Verify ownership of the deck/card that contains this card_audio
   const { data: audioRef, error: fetchError } = await supabase
     .from("card_audios")
     .select(`
@@ -540,7 +394,6 @@ export async function unmapCardAudioAction(cardAudioId: string) {
     .eq("id", cardAudioId);
 
   if (deleteError) {
-    console.error("[Audio Error] unmapCardAudioAction failed:", deleteError);
     return { error: deleteError.message };
   }
 
@@ -567,7 +420,6 @@ export async function cleanOrphanedCardAudios(
   backHtml: string,
   deletedAudioIds?: string[]
 ) {
-  // 1. If explicit deleted IDs are provided, delete them immediately
   if (deletedAudioIds && deletedAudioIds.length > 0) {
     await supabase
       .from("card_audios")
@@ -576,12 +428,10 @@ export async function cleanOrphanedCardAudios(
       .in("id", deletedAudioIds);
   }
 
-  // 2. Parse all referenced IDs in the front and back HTML
   const frontIds = extractAudioIdsFromHtml(frontHtml);
   const backIds = extractAudioIdsFromHtml(backHtml);
   const referencedIds = [...frontIds, ...backIds];
 
-  // 3. Delete any card_audios associated with this flashcard that are NOT in the referenced list
   if (referencedIds.length > 0) {
     await supabase
       .from("card_audios")
@@ -589,14 +439,12 @@ export async function cleanOrphanedCardAudios(
       .eq("flashcard_id", flashcardId)
       .not("id", "in", `(${referencedIds.join(",")})`);
   } else {
-    // If no audio is referenced, delete all audio references for this card
     await supabase
       .from("card_audios")
       .delete()
       .eq("flashcard_id", flashcardId);
   }
 
-  // 4. Update side for the remaining referenced audios
   if (frontIds.length > 0) {
     await supabase
       .from("card_audios")
@@ -612,4 +460,3 @@ export async function cleanOrphanedCardAudios(
       .in("id", backIds);
   }
 }
-

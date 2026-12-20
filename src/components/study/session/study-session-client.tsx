@@ -2,8 +2,10 @@
 
 import { useEffect, useCallback, useRef, useReducer, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, MoreVertical, Edit, Pause, Trash2, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, BookOpen, MoreVertical, Edit, Pause, Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
 import type { Editor } from "@tiptap/react";
@@ -12,47 +14,56 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { StudyCardDisplay } from "./study-card-display";
 import { ConfidenceBar } from "./confidence-bar";
 import { SessionCompletionScreen } from "./session-completion-screen";
+import { OfflineSlotBanner } from "@/components/study/offline-slot-banner";
 import { submitReview, endStudySession, addMoreNewCards } from "@/actions/study-sessions";
 import { updateStudyCard, suspendStudyCard, deleteStudyCard } from "@/actions/imports";
-import { getGooglePickerConfig } from "@/actions/integrations";
-import { mapGoogleDriveAudioAction } from "@/actions/audio";
+import { registerCardAudioUrlAction } from "@/actions/audio";
+import {
+  deletePersonalSlotCardAction,
+  patchPersonalSlotCardAction,
+  submitPersonalSlotReviewAction,
+} from "@/actions/storage-slots";
+import {
+  deleteLocalCompanionCard,
+  fetchLocalCompanionDeckCards,
+  isCardDueNow,
+  patchLocalCompanionCard,
+} from "@/lib/storage/providers/local-companion";
+import {
+  pickAudioFileFromDevice,
+  uploadMediaFileToActiveSlot,
+} from "@/lib/storage/upload-media-client";
+import { confidenceToRating, scheduleCard } from "@/lib/scheduling/sm2";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
-import type { StudyCard, ConfidenceRating, CardAudio } from "@/types";
+import type {
+  StudyCard,
+  ConfidenceRating,
+  CardAudio,
+  DeckStudySettings,
+  CustomStorageSlotId,
+} from "@/types";
+import type { LocalCompanionClientConfig, OfflineSlotNotice } from "@/lib/storage/types";
 
-type GoogleSdk = {
-  gapi: {
-    load: (name: string, opts: { callback: () => void }) => void;
-  };
-  google: {
-    picker: {
-      DocsView: new (viewId: string) => {
-        setMimeTypes: (types: string) => {
-          setParent: (id: string) => unknown;
-        };
-      };
-      ViewId: {
-        DOCS: string;
-      };
-      PickerBuilder: new () => {
-        addView: (view: unknown) => {
-          setOAuthToken: (token: string) => {
-            setDeveloperKey: (key: string) => {
-              setCallback: (cb: (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => Promise<void>) => {
-                build: () => {
-                  setVisible: (visible: boolean) => void;
-                };
-              };
-            };
-          };
-        };
-      };
-      Action: {
-        PICKED: string;
-      };
-    };
-  };
+const DEFAULT_FALLBACK_SETTINGS: DeckStudySettings = {
+  id: "fallback",
+  study_deck_id: "",
+  new_cards_per_day: 20,
+  max_reviews_per_day: 200,
+  learning_steps: ["1m", "10m"],
+  graduating_interval: 1,
+  easy_interval: 4,
+  relearning_steps: ["10m"],
+  leech_threshold: 8,
+  leech_action: "suspend",
+  maximum_interval: 36500,
+  ease_minimum: 1.3,
+  new_card_order: "due",
+  show_confidence_bar: true,
+  show_card_preview: true,
+  created_at: "",
+  updated_at: "",
 };
 
 interface StudySessionClientProps {
@@ -60,12 +71,15 @@ interface StudySessionClientProps {
   sessionId: string;
   deckId: string;
   deckName: string;
+  deckSettings?: DeckStudySettings | null;
   showConfidenceBar: boolean;
   autoplayAudioFront?: boolean;
   autoplayAudioBack?: boolean;
   isCourse?: boolean;
   /** When isCourse=true, the URL to navigate to after finishing (the category page) */
   courseBackUrl?: string;
+  companionConfigs?: LocalCompanionClientConfig[];
+  serverOfflineNotices?: OfflineSlotNotice[];
 }
 
 interface SessionStats {
@@ -92,6 +106,7 @@ type SessionAction =
   | { type: "EDIT_CARD"; cardId: string; front: string; back: string; audios?: CardAudio[] }
   | { type: "REMOVE_CARD"; cardId: string }
   | { type: "APPEND_CARDS"; cards: StudyCard[] }
+  | { type: "MERGE_EXTERNAL_CARDS"; cards: StudyCard[] }
   | { type: "RATE_CARD_SUCCESS"; rating: ConfidenceRating; isNewCard: boolean }
   | { type: "COMPLETE_SESSION" };
 
@@ -138,6 +153,17 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
         isComplete: false,
       };
     }
+    case "MERGE_EXTERNAL_CARDS": {
+      const existingIds = new Set(state.cards.map((c) => c.id));
+      const newCards = action.cards.filter((c) => !existingIds.has(c.id));
+      if (newCards.length === 0) return state;
+      const merged = [...state.cards, ...newCards];
+      return {
+        ...state,
+        cards: merged,
+        isComplete: false,
+      };
+    }
     case "RATE_CARD_SUCCESS": {
       const nextIndex = state.currentIndex + 1;
       const isComplete = nextIndex >= state.cards.length;
@@ -175,22 +201,67 @@ export function StudySessionClient({
   sessionId,
   deckId,
   deckName,
+  deckSettings,
   showConfidenceBar,
   autoplayAudioFront = false,
   autoplayAudioBack = false,
   isCourse = false,
   courseBackUrl,
+  companionConfigs = [],
+  serverOfflineNotices = [],
 }: StudySessionClientProps) {
   const router = useRouter();
+  const [loadingCompanion, setLoadingCompanion] = useState(
+    companionConfigs.length > 0 && initialCards.length === 0
+  );
+  const [offlineNotices, setOfflineNotices] = useState<OfflineSlotNotice[]>(serverOfflineNotices);
 
   const [state, dispatch] = useReducer(sessionReducer, {
     cards: initialCards,
     currentIndex: 0,
     isFlipped: false,
     isSubmitting: false,
-    isComplete: initialCards.length === 0,
+    isComplete: initialCards.length === 0 && companionConfigs.length === 0,
     stats: { studied: 0, again: 0, hard: 0, good: 0, easy: 0, newSeen: 0 },
   });
+
+  // Merge Local Companion due cards from the browser on mount
+  useEffect(() => {
+    if (companionConfigs.length === 0) return;
+
+    let cancelled = false;
+    async function loadCompanionDueCards() {
+      const fetchedDue: StudyCard[] = [];
+      const clientOffline: OfflineSlotNotice[] = [];
+      const nowMs = Date.now();
+
+      for (const cfg of companionConfigs) {
+        const res = await fetchLocalCompanionDeckCards(cfg, deckId);
+        if (res.offline) {
+          clientOffline.push({
+            slotId: cfg.slotId,
+            label: cfg.label || "Local DB",
+            provider: "local-companion",
+            reason: res.error,
+          });
+        } else {
+          fetchedDue.push(...res.cards.filter((c) => isCardDueNow(c, nowMs)));
+        }
+      }
+
+      if (cancelled) return;
+      setOfflineNotices([...serverOfflineNotices, ...clientOffline]);
+      if (fetchedDue.length > 0) {
+        dispatch({ type: "MERGE_EXTERNAL_CARDS", cards: fetchedDue });
+      }
+      setLoadingCompanion(false);
+    }
+
+    loadCompanionDueCards();
+    return () => {
+      cancelled = true;
+    };
+  }, [companionConfigs, deckId, serverOfflineNotices]);
 
   const currentCard = state.cards[state.currentIndex];
 
@@ -227,88 +298,49 @@ export function StudySessionClient({
   const handleAudioPick = async (side: "front" | "back", editorInstance: Editor) => {
     if (!currentCard) return;
     try {
-      const config = await getGooglePickerConfig();
-      if ("error" in config) {
-        toast.error(config.error);
+      const file = await pickAudioFileFromDevice();
+      if (!file) return;
+
+      const uploadRes = await uploadMediaFileToActiveSlot(file);
+      if (uploadRes.error || !uploadRes.url) {
+        toast.error(uploadRes.error ?? "Failed to upload audio.");
         return;
       }
 
-      const { accessToken, audioFolderId } = config;
+      if (!currentCard.source_flashcard_id) {
+        toast.info("Audio uploaded. Save your card to keep the media URL.");
+        return;
+      }
 
-      const showPicker = () => {
-        const win = window as unknown as GoogleSdk;
-        if (!win.gapi || !win.google) {
-          toast.error("Google Picker SDK failed to load.");
-          return;
-        }
-        win.gapi.load("picker", {
-          callback: () => {
-            const view = new win.google.picker.DocsView(win.google.picker.ViewId.DOCS)
-              .setMimeTypes("audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg")
-              .setParent(audioFolderId);
+      const audioHash = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const res = await registerCardAudioUrlAction({
+        flashcardId: currentCard.source_flashcard_id,
+        side,
+        audioUrl: uploadRes.url,
+        audioHash,
+        filename: file.name,
+        fileSize: file.size,
+      });
 
-            const picker = new win.google.picker.PickerBuilder()
-              .addView(view)
-              .setOAuthToken(accessToken)
-              .setDeveloperKey("")
-              .setCallback(async (data: { action: string; docs: Array<{ id: string; name: string; sizeBytes?: number }> }) => {
-                if (data.action === win.google.picker.Action.PICKED) {
-                  const doc = data.docs[0];
-                  if (!currentCard.source_flashcard_id) {
-                    toast.error("Cannot map audio to a card without a source flashcard.");
-                    return;
-                  }
-                  const res = await mapGoogleDriveAudioAction({
-                    flashcardId: currentCard.source_flashcard_id,
-                    side,
-                    fileId: doc.id,
-                    filename: doc.name,
-                    fileSize: doc.sizeBytes,
-                  });
-
-                  if ("error" in res && res.error) {
-                    toast.error(res.error);
-                  } else if (res.normalizedName && res.audioRef) {
-                    handleUpdateAudio(res.audioRef);
-                    // Focus and insert content at end
-                    editorInstance.chain().focus().insertContentAt(editorInstance.state.doc.content.size, {
-                      type: "audio",
-                      attrs: {
-                        audioId: res.audioRef.id,
-                      },
-                    }).run();
-                    toast.success("Audio file inserted!");
-                  }
-                }
-              })
-              .build();
-            picker.setVisible(true);
-          },
-        });
-      };
-
-      const win = window as unknown as GoogleSdk;
-      if (!win.gapi) {
-        const script = document.createElement("script");
-        script.src = "https://apis.google.com/js/api.js";
-        script.onload = () => {
-          const winG = window as unknown as GoogleSdk;
-          if (!winG.google) {
-            const gisScript = document.createElement("script");
-            gisScript.src = "https://accounts.google.com/gsi/client";
-            gisScript.onload = () => showPicker();
-            document.body.appendChild(gisScript);
-          } else {
-            showPicker();
-          }
-        };
-        document.body.appendChild(script);
-      } else {
-        showPicker();
+      if ("error" in res && res.error) {
+        toast.error(res.error);
+      } else if (res.audioRef) {
+        handleUpdateAudio(res.audioRef);
+        editorInstance
+          .chain()
+          .focus()
+          .insertContentAt(editorInstance.state.doc.content.size, {
+            type: "audio",
+            attrs: {
+              audioId: res.audioRef.id,
+            },
+          })
+          .run();
+        toast.success("Audio file uploaded!");
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(errMsg || "Failed to load Google Picker");
+      toast.error(errMsg || "Failed to upload audio");
     }
   };
 
@@ -357,6 +389,14 @@ export function StudySessionClient({
     dispatch({ type: "SET_FLIPPED", isFlipped: true });
   }, []);
 
+  const getCompanionForCard = useCallback(
+    (card: StudyCard): LocalCompanionClientConfig | null => {
+      if (!card.sourceSlotId || card.sourceSlotId === "default-supabase") return null;
+      return companionConfigs.find((c) => c.slotId === card.sourceSlotId) ?? null;
+    },
+    [companionConfigs]
+  );
+
   const handleRate = useCallback(async (confidencePct: number) => {
     if (!currentCard || state.isSubmitting) return;
     dispatch({ type: "SET_SUBMITTING", isSubmitting: true });
@@ -364,6 +404,67 @@ export function StudySessionClient({
     const durationMs = Date.now() - cardStartRef.current;
 
     try {
+      const companionCfg = getCompanionForCard(currentCard);
+      const isExternalPersonalSlot =
+        currentCard.sourceSlotId &&
+        currentCard.sourceSlotId !== "default-supabase" &&
+        !companionCfg;
+
+      if (companionCfg) {
+        // Compute SM-2 locally and write back to Local Companion Server via PATCH /cards/{card_id}
+        const rating = confidenceToRating(confidencePct);
+        const effectiveSettings = deckSettings ?? DEFAULT_FALLBACK_SETTINGS;
+        const scheduled = scheduleCard(currentCard, rating, effectiveSettings);
+
+        const patchRes = await patchLocalCompanionCard(companionCfg, currentCard.id, {
+          state: scheduled.state,
+          due_at: scheduled.due_at.toISOString(),
+          last_reviewed_at: new Date().toISOString(),
+          ease_factor: scheduled.ease_factor,
+          interval_days: scheduled.interval_days,
+          repetitions: scheduled.repetitions,
+          lapse_count: scheduled.lapse_count,
+          learning_step_index: scheduled.learning_step_index,
+        });
+
+        if (patchRes.error) {
+          toast.error(patchRes.error);
+          dispatch({ type: "SET_SUBMITTING", isSubmitting: false });
+          return;
+        }
+
+        dispatch({
+          type: "RATE_CARD_SUCCESS",
+          rating,
+          isNewCard: currentCard.state === "new",
+        });
+        cardStartRef.current = Date.now();
+        return;
+      }
+
+      if (isExternalPersonalSlot) {
+        const res = await submitPersonalSlotReviewAction({
+          slotId: currentCard.sourceSlotId as CustomStorageSlotId,
+          card: currentCard,
+          deckId,
+          confidencePct,
+        });
+
+        if (res.error) {
+          toast.error(res.error);
+          dispatch({ type: "SET_SUBMITTING", isSubmitting: false });
+          return;
+        }
+
+        dispatch({
+          type: "RATE_CARD_SUCCESS",
+          rating: res.data?.rating ?? "good",
+          isNewCard: currentCard.state === "new",
+        });
+        cardStartRef.current = Date.now();
+        return;
+      }
+
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const result = await submitReview({
         sessionId,
@@ -391,13 +492,75 @@ export function StudySessionClient({
     } finally {
       dispatch({ type: "SET_SUBMITTING", isSubmitting: false });
     }
-  }, [currentCard, state.isSubmitting, sessionId]);
+  }, [currentCard, state.isSubmitting, sessionId, getCompanionForCard, deckSettings, deckId]);
+
+  const handleToggleFlag = useCallback(
+    async (card: StudyCard, newValue: boolean) => {
+      const companionCfg = getCompanionForCard(card);
+      if (companionCfg) {
+        await patchLocalCompanionCard(companionCfg, card.id, { is_flagged: newValue });
+        return;
+      }
+      if (card.sourceSlotId && card.sourceSlotId !== "default-supabase") {
+        await patchPersonalSlotCardAction({
+          slotId: card.sourceSlotId as CustomStorageSlotId,
+          cardId: card.id,
+          patch: { is_flagged: newValue },
+        });
+        return;
+      }
+      await updateStudyCard(card.id, { is_flagged: newValue });
+    },
+    [getCompanionForCard]
+  );
 
   // Session options triggers
   const handleEditCard = async () => {
     if (!currentCard || isActionPending) return;
     setIsActionPending(true);
     try {
+      const companionCfg = getCompanionForCard(currentCard);
+      if (companionCfg) {
+        const res = await patchLocalCompanionCard(companionCfg, currentCard.id, {
+          front: editFront,
+          back: editBack,
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({
+            type: "EDIT_CARD",
+            cardId: currentCard.id,
+            front: editFront,
+            back: editBack,
+          });
+          toast.success("Card updated successfully.");
+          setEditOpen(false);
+        }
+        return;
+      }
+
+      if (currentCard.sourceSlotId && currentCard.sourceSlotId !== "default-supabase") {
+        const res = await patchPersonalSlotCardAction({
+          slotId: currentCard.sourceSlotId as CustomStorageSlotId,
+          cardId: currentCard.id,
+          patch: { front: editFront, back: editBack },
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({
+            type: "EDIT_CARD",
+            cardId: currentCard.id,
+            front: editFront,
+            back: editBack,
+          });
+          toast.success("Card updated successfully.");
+          setEditOpen(false);
+        }
+        return;
+      }
+
       const res = await updateStudyCard(currentCard.id, {
         front: editFront,
         back: editBack,
@@ -427,6 +590,39 @@ export function StudySessionClient({
     if (!currentCard || isActionPending) return;
     setIsActionPending(true);
     try {
+      const companionCfg = getCompanionForCard(currentCard);
+      if (companionCfg) {
+        const res = await patchLocalCompanionCard(companionCfg, currentCard.id, {
+          state: "suspended",
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
+          toast.success("Card suspended and removed from session.");
+          setConfirmSuspendOpen(false);
+          cardStartRef.current = Date.now();
+        }
+        return;
+      }
+
+      if (currentCard.sourceSlotId && currentCard.sourceSlotId !== "default-supabase") {
+        const res = await patchPersonalSlotCardAction({
+          slotId: currentCard.sourceSlotId as CustomStorageSlotId,
+          cardId: currentCard.id,
+          patch: { state: "suspended" },
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
+          toast.success("Card suspended and removed from session.");
+          setConfirmSuspendOpen(false);
+          cardStartRef.current = Date.now();
+        }
+        return;
+      }
+
       const res = await suspendStudyCard(currentCard.id);
       if ("error" in res && res.error) {
         toast.error(res.error);
@@ -447,6 +643,36 @@ export function StudySessionClient({
     if (!currentCard || isActionPending) return;
     setIsActionPending(true);
     try {
+      const companionCfg = getCompanionForCard(currentCard);
+      if (companionCfg) {
+        const res = await deleteLocalCompanionCard(companionCfg, currentCard.id);
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
+          toast.success("Card deleted and removed from session.");
+          setConfirmDeleteOpen(false);
+          cardStartRef.current = Date.now();
+        }
+        return;
+      }
+
+      if (currentCard.sourceSlotId && currentCard.sourceSlotId !== "default-supabase") {
+        const res = await deletePersonalSlotCardAction({
+          slotId: currentCard.sourceSlotId as CustomStorageSlotId,
+          cardId: currentCard.id,
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          dispatch({ type: "REMOVE_CARD", cardId: currentCard.id });
+          toast.success("Card deleted and removed from session.");
+          setConfirmDeleteOpen(false);
+          cardStartRef.current = Date.now();
+        }
+        return;
+      }
+
       const res = await deleteStudyCard(currentCard.id, deckId);
       if ("error" in res && res.error) {
         toast.error(res.error);
@@ -493,6 +719,41 @@ export function StudySessionClient({
     cardStartRef.current = Date.now();
   }
 
+  if (loadingCompanion) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Checking connected databases...
+        </div>
+      </div>
+    );
+  }
+
+  if (state.cards.length === 0 && state.stats.studied === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+        {offlineNotices.length > 0 && <OfflineSlotBanner notices={offlineNotices} />}
+        <Card className="max-w-sm w-full">
+          <CardContent className="py-12 text-center space-y-4">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary/10">
+              <BookOpen className="h-7 w-7 text-primary" />
+            </div>
+            <div>
+              <p className="font-semibold text-lg">All caught up!</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                No cards are due in {deckName} right now.
+              </p>
+            </div>
+            <Button asChild variant="outline">
+              <Link href={`/study/${deckId}`}>Back to Deck</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   if (state.isComplete) {
     return (
       <SessionCompletionScreen
@@ -509,6 +770,11 @@ export function StudySessionClient({
 
   return (
     <div className="flex flex-col min-h-[calc(100vh-8rem)] max-w-2xl mx-auto space-y-4">
+      {offlineNotices.length > 0 && (
+        <div className="flex justify-center">
+          <OfflineSlotBanner notices={offlineNotices} />
+        </div>
+      )}
       {/* Top bar */}
       <div className="flex items-center gap-3 mb-6">
         <Button
@@ -558,6 +824,7 @@ export function StudySessionClient({
         <StudyCardDisplay
           key={currentCard.id}
           card={currentCard}
+          onToggleFlag={handleToggleFlag}
           isFlipped={state.isFlipped}
           onFlip={handleFlip}
           autoplayAudioFront={autoplayAudioFront}

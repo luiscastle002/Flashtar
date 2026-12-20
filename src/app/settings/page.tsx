@@ -1,49 +1,57 @@
 import { SettingsClient } from "@/components/settings/settings-client";
-import { 
-  getCurrentUser, 
-  getProfile, 
-  getGoogleDriveConnection,
+import {
+  getCurrentUser,
+  getProfile,
   getOrCreateAudioUsage,
   getAudioUsageHistory,
-  hasQuotaExceededJobs
 } from "@/lib/queries/user";
+import {
+  getClientCompanionConfigsAction,
+  getStorageSlotsAction,
+} from "@/actions/storage-slots";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import type { StorageSlotId } from "@/types";
+import type { LocalCompanionClientConfig, StorageSlotPublicInfo } from "@/lib/storage/types";
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
 
   let profile = null;
-  let googleConnection = null;
   let audioUsage = null;
   let audioHistory: Awaited<ReturnType<typeof getAudioUsageHistory>> = [];
-  let hasQuotaExceeded = false;
+  let activeStorageSlot: StorageSlotId = "default-supabase";
+  let storageSlots: StorageSlotPublicInfo[] = [];
+  let companionConfigs: LocalCompanionClientConfig[] = [];
 
   if (user) {
-    const [p, g, u, h, q] = await Promise.all([
+    const [p, u, h, storageRes, companionRes] = await Promise.all([
       getProfile(),
-      getGoogleDriveConnection(user.id),
       getOrCreateAudioUsage(user.id),
       getAudioUsageHistory(user.id),
-      hasQuotaExceededJobs(user.id),
+      getStorageSlotsAction(),
+      getClientCompanionConfigsAction(),
     ]);
     profile = p;
-    googleConnection = g;
     audioUsage = u;
     audioHistory = h;
-    hasQuotaExceeded = q;
+    if (storageRes.data) {
+      activeStorageSlot = storageRes.data.activeSlot;
+      storageSlots = storageRes.data.slots;
+    }
+    companionConfigs = companionRes.configs ?? [];
   }
 
   return (
     <DashboardShell currentPath="/settings" profile={profile}>
-      <SettingsClient 
-        profile={profile} 
-        googleConnection={googleConnection ?? null}
+      <SettingsClient
+        profile={profile}
+        activeStorageSlot={activeStorageSlot}
+        storageSlots={storageSlots}
+        companionConfigs={companionConfigs}
         audioUsage={audioUsage ?? null}
         audioHistory={audioHistory ?? []}
-        hasQuotaExceeded={hasQuotaExceeded}
         isGuest={!user}
       />
     </DashboardShell>
   );
 }
-

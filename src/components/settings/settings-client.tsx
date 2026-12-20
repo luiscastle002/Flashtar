@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { CreditCard, User, Key, Mail, Loader2, HardDrive, RefreshCw, AlertCircle, Settings } from "lucide-react";
+import { CreditCard, User, Key, Mail, Loader2, RefreshCw, Settings } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,8 @@ import { PageHeader, FramedCard } from "@/components/ui/framed";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import type { Profile } from "@/types";
+import type { Profile, StorageSlotId } from "@/types";
+import type { LocalCompanionClientConfig, StorageSlotPublicInfo } from "@/lib/storage/types";
 import { createClient } from "@/lib/supabase/client";
 import { changePassword, changeEmail } from "@/actions/auth";
 import { useRouter } from "next/navigation";
@@ -17,7 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { compressToIcon, getProfileAvatarDisplayUrl } from "@/lib/utils/image";
 import { updateProfileAvatar, resetToGoogleAvatar, getGoogleAvatar } from "@/actions/profile";
 import { formatError } from "@/lib/errors";
-import { getGoogleAuthUrl, disconnectGoogleDrive, reSyncFailedUploads } from "@/actions/integrations";
+import { StorageSlotsSection } from "@/components/settings/storage-slots-section";
 
 const AUDIO_ACTION_LABELS: Record<string, string> = {
   monthly_grant: "Monthly Credit Grant",
@@ -30,12 +31,9 @@ const AUDIO_ACTION_LABELS: Record<string, string> = {
 
 interface SettingsClientProps {
   profile: Profile | null;
-  googleConnection: {
-    google_email: string;
-    connection_status: string;
-    root_folder_id: string;
-    audio_folder_id: string;
-  } | null;
+  activeStorageSlot: StorageSlotId;
+  storageSlots: StorageSlotPublicInfo[];
+  companionConfigs: LocalCompanionClientConfig[];
   audioUsage: {
     monthly_limit: number;
     used_this_month: number;
@@ -49,16 +47,16 @@ interface SettingsClientProps {
     created_at: string;
     source_details?: unknown;
   }>;
-  hasQuotaExceeded: boolean;
   isGuest?: boolean;
 }
 
 export function SettingsClient({ 
   profile, 
-  googleConnection,
+  activeStorageSlot,
+  storageSlots,
+  companionConfigs,
   audioUsage,
   audioHistory,
-  hasQuotaExceeded,
   isGuest = false
 }: SettingsClientProps) {
   const formatDate = (dateStr: string) => {
@@ -316,75 +314,6 @@ export function SettingsClient({
     }
   }
 
-  const [googleLoading, setGoogleLoading] = useState<"connect" | "disconnect" | "re-sync" | null>(null);
-
-  async function handleGoogleConnect() {
-    if (isGuest) {
-      router.push("/login");
-      return;
-    }
-    setGoogleLoading("connect");
-    try {
-      const res = await getGoogleAuthUrl();
-      if (res.error) {
-        toast.error(formatError(res.error));
-      } else if (res.url) {
-        window.location.href = res.url;
-      } else {
-        toast.error("Failed to connect Google Drive.");
-      }
-    } catch {
-      toast.error("Failed to connect Google Drive.");
-    } finally {
-      setGoogleLoading(null);
-    }
-  }
-
-  async function handleGoogleDisconnect() {
-    if (isGuest) {
-      router.push("/login");
-      return;
-    }
-    if (!window.confirm("Delete?")) return;
-    setGoogleLoading("disconnect");
-    try {
-      const res = await disconnectGoogleDrive();
-      if (res.error) {
-        toast.error(`Failed to disconnect: ${res.error}`);
-      } else {
-        toast.success("Successfully disconnected Google Drive.");
-        router.refresh();
-      }
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to disconnect: ${errMsg}`);
-    } finally {
-      setGoogleLoading(null);
-    }
-  }
-
-  async function handleGoogleReSync() {
-    if (isGuest) {
-      router.push("/login");
-      return;
-    }
-    setGoogleLoading("re-sync");
-    try {
-      const res = await reSyncFailedUploads();
-      if (res.error) {
-        toast.error(res.error);
-      } else {
-        toast.success("Save");
-        router.refresh();
-      }
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : "Failed to re-sync";
-      toast.error(errMsg);
-    } finally {
-      setGoogleLoading(null);
-    }
-  }
-
   return (
     <div className="w-full space-y-6 px-1 sm:px-2">
         <PageHeader
@@ -494,106 +423,13 @@ export function SettingsClient({
           </CardContent>
         </FramedCard>
         
-        {/* Google Drive Storage (BYOS) Card */}
-        <FramedCard className="overflow-hidden">
-          <div className="h-1 bg-gradient-to-r from-zinc-500 via-zinc-200 to-zinc-500" />
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl font-display">
-              <HardDrive className="h-5 w-5 text-primary" />
-              Google Drive Storage (BYOS)
-            </CardTitle>
-            <CardDescription className="text-sm">
-              Bring Your Own Storage. Connect your Google account to automatically store generated Text-to-Speech audio files and media in your private Google Drive under &apos;Flashtar/Audio&apos;.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {googleConnection ? (
-              <div className="rounded-xl bg-muted/40 p-4 border border-border space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <div className={`h-2.5 w-2.5 rounded-full ${
-                        googleConnection.connection_status === "connected" 
-                          ? "bg-green-500 animate-pulse" 
-                          : "bg-destructive"
-                      }`} />
-                      <span className="font-semibold text-sm capitalize">
-                        {googleConnection.connection_status === "connected" 
-                          ? "Connected" 
-                          : "Connection Expired / Revoked"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {googleConnection.google_email}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {googleConnection.connection_status !== "connected" && (
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        onClick={handleGoogleConnect} 
-                        disabled={googleLoading !== null}
-                        className="gap-2 border-primary/20 hover:bg-primary/5 hover:text-primary transition-all"
-                      >
-                        <RefreshCw className={`h-4 w-4 ${googleLoading === "connect" ? "animate-spin" : ""}`} />
-                        Reconnect
-                      </Button>
-                    )}
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      onClick={handleGoogleDisconnect} 
-                      disabled={googleLoading !== null}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive hover:border-destructive/20 transition-all"
-                    >
-                      {googleLoading === "disconnect" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        "Disconnect Drive"
-                      )}
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="border-t border-border/60 pt-3 flex flex-col gap-1.5 text-xs text-muted-foreground">
-                  <div className="flex justify-between">
-                    <span>Google Account Email:</span>
-                    <span className="font-mono text-foreground/80">{googleConnection.google_email}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Storage Folder ID:</span>
-                    <span className="font-mono text-foreground/80">{googleConnection.audio_folder_id || googleConnection.root_folder_id || "N/A"}</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-border/80 p-6 text-center space-y-4 bg-muted/10">
-                <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                  <HardDrive className="h-6 w-6" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-sm">Google Drive Storage (BYOS)</h3>
-                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                    Bring Your Own Storage. Connect your Google account to automatically store generated Text-to-Speech audio files and media in your private Google Drive under &apos;Flashtar/Audio&apos;.
-                  </p>
-                </div>
-                <Button 
-                  onClick={handleGoogleConnect} 
-                  disabled={googleLoading !== null}
-                  className="gap-2"
-                >
-                  {googleLoading === "connect" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <HardDrive className="h-4 w-4" />
-                  )}
-                  Connect Google Drive
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </FramedCard>
+        {/* Database & Media Storage Section */}
+        <StorageSlotsSection
+          initialActiveSlot={activeStorageSlot}
+          initialSlots={storageSlots}
+          companionConfigs={companionConfigs}
+          isGuest={isGuest}
+        />
 
         {/* Audio Usage & Credits Card */}
         <FramedCard className="overflow-hidden">
@@ -634,35 +470,6 @@ export function SettingsClient({
                     {`Next reset on ${formatDate(audioUsage.period_end)}`}
                   </p>
                 </div>
-
-                {/* Quota Exceeded Warning Banner & Re-sync */}
-                {hasQuotaExceeded && (
-                  <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <h4 className="text-sm font-semibold text-destructive text-left">Google Drive Quota Exceeded</h4>
-                        <p className="text-xs text-muted-foreground text-left leading-relaxed">
-                          Your Google Drive has run out of space, which has paused background audio uploads. Once you free up space in your Google Drive, click below to re-sync.
-                        </p>
-                      </div>
-                    </div>
-                    <Button 
-                      onClick={handleGoogleReSync} 
-                      disabled={googleLoading === "re-sync"}
-                      variant="destructive"
-                      size="sm"
-                      className="w-full gap-2 transition-all shadow-sm"
-                    >
-                      {googleLoading === "re-sync" ? (
-                        <RefreshCw className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-4 w-4" />
-                      )}
-                      Re-sync failed uploads
-                    </Button>
-                  </div>
-                )}
 
                 {/* Credit Usage History Logs */}
                 <div className="space-y-3 pt-2">
