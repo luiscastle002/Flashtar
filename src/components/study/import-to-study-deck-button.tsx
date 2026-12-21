@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Check, Loader2 } from "lucide-react";
@@ -16,6 +16,11 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { importFromGeneratedDeck } from "@/actions/imports";
+import {
+  getActiveStorageTargetAction,
+  getDeckFlashcardsForImportAction,
+} from "@/actions/storage-slots";
+import { importCardsToActiveSlot } from "@/lib/storage/import-cards-client";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
 
@@ -27,7 +32,12 @@ interface ImportToStudyDeckButtonProps {
 // to avoid prop-drilling through the server chain.
 export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps) {
   const router = useRouter();
-  
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [generatedDecks, setGeneratedDecks] = useState<Array<{
@@ -58,6 +68,32 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
   function handleImport() {
     if (!selectedDeckId) return;
     startTransition(async () => {
+      const target = await getActiveStorageTargetAction();
+      if (
+        target.activeProvider === "local-companion" ||
+        target.activeProvider === "personal-supabase"
+      ) {
+        const sourceRes = await getDeckFlashcardsForImportAction(selectedDeckId);
+        if (sourceRes.error || !sourceRes.cards?.length) {
+          toast.error(sourceRes.error || "No cards found in source deck.");
+          return;
+        }
+        const extRes = await importCardsToActiveSlot({
+          targetDeckIds: [deckId],
+          cards: sourceRes.cards,
+        });
+        if (extRes.error) {
+          toast.error(extRes.error);
+          return;
+        }
+        toast.success(
+          `Imported ${extRes.imported} ${extRes.imported === 1 ? "card" : "cards"} to your active storage slot!`
+        );
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+
       const result = await importFromGeneratedDeck(selectedDeckId, [deckId]);
       if ("error" in result && result.error) {
         toast.error(formatError(result.error));
@@ -75,13 +111,21 @@ export function ImportToStudyDeckButton({ deckId }: ImportToStudyDeckButtonProps
     });
   }
 
+  const triggerButton = (
+    <Button variant="outline" size="sm">
+      <Plus className="h-4 w-4 mr-1.5" />
+      Add Cards
+    </Button>
+  );
+
+  if (!mounted) {
+    return triggerButton;
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Plus className="h-4 w-4 mr-1.5" />
-          Add Cards
-        </Button>
+        {triggerButton}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

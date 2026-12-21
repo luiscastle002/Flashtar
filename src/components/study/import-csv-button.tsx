@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
+import { useEffect, useState, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, FileText, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { importFromCsv } from "@/actions/imports";
+import { importCardsToActiveSlot } from "@/lib/storage/import-cards-client";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
 
@@ -29,7 +30,12 @@ interface ParsedCard {
 
 export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
   const router = useRouter();
-  
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
   const [parsedRows, setParsedRows] = useState<ParsedCard[]>([]);
@@ -177,6 +183,29 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
     if (parsedRows.length === 0) return;
 
     startTransition(async () => {
+      const extRes = await importCardsToActiveSlot({
+        targetDeckIds: [deckId],
+        cards: parsedRows.map((r) => ({
+          front: r.front,
+          back: r.back,
+          tags: r.tags ?? [],
+          card_type: "basic" as const,
+        })),
+      });
+
+      if (extRes.handled) {
+        if (extRes.error) {
+          toast.error(extRes.error);
+          return;
+        }
+        toast.success(
+          `Imported ${extRes.imported} ${extRes.imported === 1 ? "card" : "cards"} to your active storage slot!`
+        );
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+
       const result = await importFromCsv(deckId, parsedRows);
       if ("error" in result && result.error) {
         toast.error(formatError(result.error));
@@ -192,13 +221,21 @@ export function ImportCsvButton({ deckId }: ImportCsvButtonProps) {
 
   const previewRows = parsedRows.slice(0, 5);
 
+  const triggerButton = (
+    <Button variant="outline" size="sm">
+      <Upload className="h-4 w-4 mr-1.5" />
+      Import CSV
+    </Button>
+  );
+
+  if (!mounted) {
+    return triggerButton;
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Upload className="h-4 w-4 mr-1.5" />
-          Import CSV
-        </Button>
+        {triggerButton}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

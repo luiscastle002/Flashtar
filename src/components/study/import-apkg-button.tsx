@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
+import { useEffect, useState, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, FileText, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { importFromApkg } from "@/actions/imports";
+import { importCardsToActiveSlot } from "@/lib/storage/import-cards-client";
 import { toast } from "sonner";
 import { formatError } from "@/lib/errors";
 import type { ParsedApkgCard } from "@/lib/import/apkg-reader";
@@ -27,6 +28,11 @@ type ParseStage = "idle" | "extracting" | "parsing" | "processing" | "ready" | "
 
 export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -150,6 +156,26 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
     }));
 
     startTransition(async () => {
+      // Route directly to Local Companion (POST /media + POST /decks/{id}/cards) or Personal Supabase when active
+      const extRes = await importCardsToActiveSlot({
+        targetDeckIds: [deckId],
+        cards: cardsToImport,
+        mediaFiles,
+      });
+
+      if (extRes.handled) {
+        if (extRes.error) {
+          toast.error(extRes.error);
+          return;
+        }
+        toast.success(
+          `Imported ${extRes.imported} ${extRes.imported === 1 ? "card" : "cards"} from APKG to your active storage slot!`
+        );
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+
       const supabase = createClient();
       const mediaMappings: Array<{ original_filename: string; temp_storage_path: string }> = [];
 
@@ -202,13 +228,21 @@ export function ImportApkgButton({ deckId }: ImportApkgButtonProps) {
     parseStage === "parsing" ||
     parseStage === "processing";
 
+  const triggerButton = (
+    <Button variant="outline" size="sm" className="relative">
+      <Upload className="h-4 w-4 mr-1.5" />
+      Import APKG
+    </Button>
+  );
+
+  if (!mounted) {
+    return triggerButton;
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="relative">
-          <Upload className="h-4 w-4 mr-1.5" />
-          Import APKG
-        </Button>
+        {triggerButton}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

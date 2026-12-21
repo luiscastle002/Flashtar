@@ -16,6 +16,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { getStudyDecks, createStudyDeck } from "@/actions/study-decks";
 import { importFromGeneratedDeck } from "@/actions/imports";
+import {
+  getActiveStorageTargetAction,
+  getDeckFlashcardsForImportAction,
+} from "@/actions/storage-slots";
+import { importCardsToActiveSlot } from "@/lib/storage/import-cards-client";
 import { toast } from "sonner";
 import type { StudyDeck } from "@/types";
 import { formatError } from "@/lib/errors";
@@ -104,6 +109,31 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
 
     startImportTransition(async () => {
       try {
+        const target = await getActiveStorageTargetAction();
+        if (
+          target.activeProvider === "local-companion" ||
+          target.activeProvider === "personal-supabase"
+        ) {
+          const sourceRes = await getDeckFlashcardsForImportAction(generatedDeckId);
+          if (sourceRes.error || !sourceRes.cards?.length) {
+            toast.error(sourceRes.error || "No cards found in source deck.");
+            return;
+          }
+          const extRes = await importCardsToActiveSlot({
+            targetDeckIds: selectedDeckIds,
+            cards: sourceRes.cards,
+          });
+          if (extRes.error) {
+            toast.error(extRes.error);
+            return;
+          }
+          toast.success(
+            `Imported ${extRes.imported} ${extRes.imported === 1 ? "card" : "cards"} across ${selectedDeckIds.length} ${selectedDeckIds.length === 1 ? "deck" : "decks"} to your active storage slot!`
+          );
+          setOpen(false);
+          return;
+        }
+
         const result = await importFromGeneratedDeck(generatedDeckId, selectedDeckIds);
         if ("error" in result && result.error) {
           toast.error(formatError(result.error));

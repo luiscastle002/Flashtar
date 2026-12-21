@@ -101,6 +101,169 @@ export async function getClientCompanionConfigsAction(): Promise<{
   return { configs, activeSlot };
 }
 
+/**
+ * Returns the user's currently active storage target so client-side card creation &
+ * import flows know whether to POST to Local Companion in the browser, write to
+ * Personal Supabase on the server, or fall back to Main Supabase.
+ */
+export async function getActiveStorageTargetAction(): Promise<{
+  activeSlot: StorageSlotId;
+  activeProvider: "default-supabase" | StorageProviderType;
+  companionConfig?: LocalCompanionClientConfig;
+  error?: string;
+}> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return {
+      activeSlot: "default-supabase",
+      activeProvider: "default-supabase",
+      error: "Not authenticated",
+    };
+  }
+
+  const { activeSlot, slots } = await getUserDecryptedStorageSlots(user.id);
+  if (activeSlot === "default-supabase") {
+    return { activeSlot, activeProvider: "default-supabase" };
+  }
+
+  const activeObj = slots.find((s) => s.slotId === activeSlot);
+  if (!activeObj) {
+    return { activeSlot: "default-supabase", activeProvider: "default-supabase" };
+  }
+
+  if (activeObj.provider === "local-companion") {
+    const pub = activeObj.publicConfig as LocalCompanionPublicConfig;
+    const creds = activeObj.credentials as LocalCompanionCredentials;
+    return {
+      activeSlot,
+      activeProvider: "local-companion",
+      companionConfig: {
+        slotId: activeObj.slotId,
+        label: activeObj.label,
+        baseUrl: pub.baseUrl,
+        apiToken: creds.apiToken,
+      },
+    };
+  }
+
+  return {
+    activeSlot,
+    activeProvider: activeObj.provider,
+  };
+}
+
+/**
+ * Fetches flashcards from a user-owned master deck so they can be imported into
+ * an active external storage slot (e.g. Local Companion Server in the browser).
+ */
+export async function getDeckFlashcardsForImportAction(sourceDeckId: string): Promise<{
+  cards?: Array<{
+    id: string;
+    front: string;
+    back: string;
+    card_type: "basic" | "cloze" | "mixed";
+    sentence: string | null;
+    reading: string | null;
+    definition: string | null;
+    audio_url: string | null;
+    image_url: string | null;
+    video_clip_url: string | null;
+  }>;
+  error?: string;
+}> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Not authenticated" };
+
+  const supabase = await createClient();
+  const { data: deck } = await supabase
+    .from("decks")
+    .select("id")
+    .eq("id", sourceDeckId)
+    .eq("user_id", user.id)
+    .single();
+
+  if (!deck) return { error: "Source deck not found." };
+
+  const { data: flashcards, error } = await supabase
+    .from("flashcards")
+    .select("id, front, back, card_type, sentence, reading, definition, audio_url, image_url, video_clip_url")
+    .eq("deck_id", sourceDeckId)
+    .order("position", { ascending: true });
+
+  if (error) return { error: error.message };
+
+  return {
+    cards: (flashcards ?? []).map((f) => ({
+      id: f.id,
+      front: f.front,
+      back: f.back,
+      card_type: (f.card_type as "basic" | "cloze" | "mixed") ?? "basic",
+      sentence: f.sentence ?? null,
+      reading: f.reading ?? null,
+      definition: f.definition ?? null,
+      audio_url: f.audio_url ?? null,
+      image_url: f.image_url ?? null,
+      video_clip_url: f.video_clip_url ?? null,
+    })),
+  };
+}
+
+export async function bulkCreatePersonalSlotCardsAction({
+  slotId,
+  targetDeckIds,
+  cards,
+}: {
+  slotId: CustomStorageSlotId;
+  targetDeckIds: string[];
+  cards: Array<{
+    front: string;
+    back: string;
+    card_type?: "basic" | "cloze" | "mixed";
+    tags?: string[];
+    sentence?: string | null;
+    reading?: string | null;
+    definition?: string | null;
+    audio_url?: string | null;
+    image_url?: string | null;
+    video_clip_url?: string | null;
+  }>;
+}): Promise<{ imported: number; failed: number; error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { imported: 0, failed: 0, error: "Not authenticated" };
+
+  const slot = await getDecryptedSlotById(user.id, slotId);
+  if (!slot || slot.provider !== "personal-supabase") {
+    return { imported: 0, failed: 0, error: "Personal Supabase slot not found." };
+  }
+
+  let imported = 0;
+  let failed = 0;
+  let lastError: string | undefined;
+
+  for (const deckId of targetDeckIds) {
+    for (const card of cards) {
+      const res = await createPersonalSupabaseCard(
+        slotId,
+        slot.publicConfig as PersonalSupabasePublicConfig,
+        slot.credentials as PersonalSupabaseCredentials,
+        user.id,
+        deckId,
+        card
+      );
+      if (res.error) {
+        failed += 1;
+        lastError = res.error;
+      } else {
+        imported += 1;
+      }
+    }
+    revalidatePath(`/study/${deckId}`);
+  }
+  revalidatePath("/study");
+
+  return { imported, failed, error: imported === 0 ? lastError : undefined };
+}
+
 // ---------------------------------------------------------------------------
 // Save / Edit / Delete / Activate Storage Slots
 // ---------------------------------------------------------------------------

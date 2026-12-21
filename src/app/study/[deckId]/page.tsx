@@ -1,10 +1,9 @@
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Play, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import { getStudyDeckWithSettings, getDeckDueCounts } from "@/actions/study-decks";
 import { getStudyCards } from "@/actions/imports";
@@ -12,12 +11,16 @@ import { ImportToStudyDeckButton } from "@/components/study/import-to-study-deck
 import { ImportCsvButton } from "@/components/study/import-csv-button";
 import { ImportApkgButton } from "@/components/study/import-apkg-button";
 import { StudyCardListManager } from "@/components/study/study-card-list-manager";
+import {
+  StudyDeckHeaderBadges,
+  StudyDeckStartButton,
+} from "@/components/study/study-deck-header-counts";
 import { ToggleCardVisibilityButton } from "@/components/study/toggle-card-visibility-button";
 import { ToggleAutoAudioButton } from "@/components/study/toggle-auto-audio-button";
 import { RelativeTimeFormatter } from "@/components/study/relative-time-formatter";
 import type { DeckStudySettings, StudyCard } from "@/types";
 import { getDeckIconUrl } from "@/lib/utils/image";
-import { formatDate, pluralize } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { CountryFlag } from "@/components/shared/country-flag";
 import { FramedCard } from "@/components/ui/framed";
 import {
@@ -121,11 +124,18 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
   }
 
   const personalDue = personalRes.cards.filter((c) => isCardDueNow(c)).length;
+  const personalNew = personalRes.cards.filter((c) => c.state === "new").length;
+  const personalLearn = personalRes.cards.filter(
+    (c) => c.state === "learn" && isCardDueNow(c)
+  ).length;
+  const personalReview = personalRes.cards.filter(
+    (c) => (c.state === "review" || c.state === "leech") && isCardDueNow(c)
+  ).length;
+
   const totalDue = (dueCounts?.total_due ?? 0) + personalDue;
-  const newCount = dueCounts?.new_count ?? 0;
-  const learnCount = dueCounts?.learn_count ?? 0;
-  const reviewCount = dueCounts?.review_count ?? 0;
-  const canStartSession = totalDue > 0 || companionConfigs.length > 0;
+  const newCount = (dueCounts?.new_count ?? 0) + personalNew;
+  const learnCount = (dueCounts?.learn_count ?? 0) + personalLearn;
+  const reviewCount = (dueCounts?.review_count ?? 0) + personalReview;
 
   const customIconUrl = getDeckIconUrl(deck.custom_icon_path);
 
@@ -156,12 +166,14 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
                 <p className="text-muted-foreground text-sm mt-0.5">{deck.description}</p>
               )}
               <div className="flex flex-col gap-1 mt-3">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <Badge variant="outline">{totalCards} total {pluralize(totalCards, "card")}</Badge>
-                  {newCount > 0 && <Badge className="bg-zinc-900 text-white border-transparent dark:bg-white dark:text-zinc-950 font-semibold">{newCount} new</Badge>}
-                  {learnCount > 0 && <Badge className="bg-red-600/90 text-white border-transparent dark:bg-red-500/85 dark:text-white">{learnCount} learning</Badge>}
-                  {reviewCount > 0 && <Badge className="bg-zinc-200 text-zinc-800 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700">{reviewCount} review</Badge>}
-                </div>
+                <StudyDeckHeaderBadges
+                  deckId={deckId}
+                  baseTotalCards={totalCards}
+                  baseNewCount={newCount}
+                  baseLearnCount={learnCount}
+                  baseReviewCount={reviewCount}
+                  companionConfigs={companionConfigs}
+                />
                 <div className="text-xs text-muted-foreground flex items-center gap-2 mt-2 flex-wrap">
                   <span>Created {formattedCreationDate}</span>
                   <span>•</span>
@@ -186,23 +198,11 @@ export default async function StudyDeckPage({ params, searchParams }: StudyDeckP
                 <Settings className="h-4 w-4" />
               </Link>
             </Button>
-            <Button
-              size="sm"
-              disabled={!canStartSession}
-              asChild={canStartSession}
-            >
-              {canStartSession ? (
-                <Link href={`/study/${deckId}/session`}>
-                  <Play className="h-4 w-4 mr-1.5" />
-                  {totalDue > 0 ? `Study Now (${totalDue})` : "Study Now"}
-                </Link>
-              ) : (
-                <>
-                  <Play className="h-4 w-4 mr-1.5" />
-                  Nothing due
-                </>
-              )}
-            </Button>
+            <StudyDeckStartButton
+              deckId={deckId}
+              baseTotalDue={totalDue}
+              companionConfigs={companionConfigs}
+            />
           </div>
         </div>
 

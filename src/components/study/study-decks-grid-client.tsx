@@ -15,6 +15,7 @@ import {
   fetchLocalCompanionDeckCards,
   isCardDueNow,
 } from "@/lib/storage/providers/local-companion";
+import { COMPANION_CARDS_CHANGED_EVENT } from "@/lib/storage/import-cards-client";
 
 export type StudyDeckWithDue = StudyDeck & { due_count: number; new_count: number };
 
@@ -92,8 +93,14 @@ export function StudyDecksGridClient({
 
     loadCompanionCounts();
 
+    const handleChanged = () => {
+      loadCompanionCounts();
+    };
+    window.addEventListener(COMPANION_CARDS_CHANGED_EVENT, handleChanged);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(COMPANION_CARDS_CHANGED_EVENT, handleChanged);
     };
   }, [initialDecks, companionConfigs, serverOfflineNotices, isGuest]);
 

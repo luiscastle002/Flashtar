@@ -1,344 +1,151 @@
 # Flashtar
 
-Flashtar is an AI-powered SaaS platform that generates, manages, edits, imports, exports, and studies flashcards using spaced repetition and complete multilingual support. 
-
-Generate high-quality Anki decks from simple prompts, files, or URLs, customize settings, study using the SM-2 scheduling queue, and download files directly for Anki.
+Flashtar is a free, open-source spaced-repetition flashcard web app built with Next.js 15 and Supabase — designed for fast daily reviews, rich-media language immersion (including one-click **Mizune** sentence mining), and **Multi-Database & Media Storage (Merged-Deck Model B)**.
 
 ---
 
 ## Table of Contents
-1. [Overview](#overview)
-2. [Core Features](#core-features)
-3. [Technology Stack](#technology-stack)
-4. [Internationalization (i18n) Architecture](#internationalization-i18n-architecture)
-5. [Deterministic i18n Principles](#deterministic-i18n-principles)
-6. [Database Schemas](#database-schemas)
+
+1. [Core Features](#core-features)
+2. [Multi-Database & Media Storage (Merged-Deck Model B)](#multi-database--media-storage-merged-deck-model-b)
+3. [Rich Media & Mizune Immersion Support](#rich-media--mizune-immersion-support)
+4. [Local Companion Server REST Contract](#local-companion-server-rest-contract)
+5. [Technology Stack](#technology-stack)
+6. [Database Schema & Migrations](#database-schema--migrations)
 7. [Environment Variables](#environment-variables)
 8. [Local Development](#local-development)
-9. [Development & QA Workflow](#development--qa-workflow)
-10. [Deployment & Administration](#deployment--administration)
-
----
-
-## Overview
-
-Flashtar maximizes learning efficiency by allowing students, language learners, and professionals to convert knowledge into highly effective flashcards with minimal manual effort. Spaced repetition scheduler algorithms ensure information is reviewed at the optimal time to guarantee retention.
+9. [Deployment](#deployment)
 
 ---
 
 ## Core Features
 
-### AI Generation Workflow
-- **Prompt Generation**: Input a learning objective (e.g. *"Create a deck about React Server Components"*).
-- **File Import**: Upload files (PDF, Word, Excel, PowerPoint, Text, and Images) to extract and convert text.
-- **URL Import**: Input article URLs, documentation pages, or YouTube video links to ingest.
-- **Configuration Panel**: Customize difficulty presets (Beginner, Intermediate, Advanced), choose output languages, and save custom prompt templates.
+- **Study-First Experience**: Opens directly to Study Decks (`/`) with Guest Preview Mode for unregistered visitors and a dedicated `/info` overview page.
+- **Spaced Repetition (SM-2)**: Configurable learning steps, graduating intervals, easy bonus, relearning steps, leech detection, and both a 0–100 Confidence Bar and classic `Again / Hard / Good / Easy` shortcuts (`Space`, `1`–`4`).
+- **Deck & Card Editor**: Rich-text Tiptap editor with custom RGB/Hex color pickers, custom deck accent colors & icons, drag-and-drop card reordering, and bulk actions (edit, suspend, flag, delete).
+- **Anki & CSV Interoperability**: Import `.apkg` packages (including embedded audio/images) and `.csv` files directly into your active storage slot, or export decks to `.apkg` / `.csv`.
+- **Global & Per-Deck Statistics**: Study heatmap calendar, retention rate, daily review breakdown, streaks, and future due projections.
 
-### Deck & Card Management
-- **Generated Decks**: Review AI-generated cards, delete duplicates, or edit contents.
-- **Study Decks**: Snapshot flashcards into personalized study decks with accent colors, emoji settings, or custom avatar image uploads.
-- **CSV & APKG Import/Export**: Free users can export to CSV. Pro subscribers can export as `.apkg` files compiled using WebAssembly compilers for direct Anki import.
+---
 
-### Spaced Repetition Study Loop
-- **SM-2 Scheduler**: Custom learning steps, graduating intervals, and relearning steps.
-- **Confidence Rating**: Interface supporting both a gradient Confidence Bar (0-100) or classic Again/Hard/Good/Easy rating buttons.
-- **Card States**: Dynamic queueing across states: `New`, `Learning`, `Review`, `Suspended`, `Buried`, and `Leech`.
-- **Session Stats**: Finish sessions with retention score cards, rating breakdowns, time spent counters, and quick links to historical stats.
+## Multi-Database & Media Storage (Merged-Deck Model B)
 
-### Platform Administration & Billing
-- **Admin Dashboard**: Visual grids for total users, decks, AI tokens consumed, active subscriptions, and generation logs.
-- **Sub subscription management**: Integrated Paddle and Stripe billing gateways supporting checkout sessions, customer billing portals, and database webhook synchronization.
+Flashtar keeps lightweight text decks on a shared **Default Supabase** backend while letting each user connect up to **2 personal external storage backends** (`slot-1` and `slot-2`) in **Settings → Database & Media Storage**:
+
+1. **Default Supabase (Built-in, non-removable)** — Handles authentication, the master deck list, and lightweight **text-only** flashcards (no media storage, protecting shared free-tier quota).
+2. **Custom Storage Slots 1 & 2** — Credentials are encrypted at rest with **AES-256-GCM** (`STORAGE_ENCRYPTION_KEY`) in `public.user_storage_slots` (strict RLS: `auth.uid() = user_id`). Supported providers:
+   - **Local Companion Server** (e.g., `http://127.0.0.1:8766`) — Browser-direct HTTP JSON + Bearer token integration for local SQLite + local media files (zero cloud storage limits, ideal for Mizune sentence mining).
+   - **Personal Supabase** — Stores cards in your own Supabase Postgres `study_cards` table and uploads media to your own Supabase Storage bucket (default `flashtar-media`).
+   - **Cloudflare R2 / S3-Compatible** — Server-side AWS Signature V4 media uploads to your own R2/S3 bucket while keeping card text/metadata in Main Supabase.
+
+### Merged-Deck Study & Offline Resilience
+- **Unified Study Queue**: Opening `/`, `/study`, `/study/[deckId]`, or `/study/[deckId]/session` merges cards and due counts from Main Supabase + all connected custom slots linked to that `deck_id`.
+- **Origin-Aware Writes**: Each loaded card is tagged with `sourceSlotId` (`"default-supabase" | "slot-1" | "slot-2"`). SRS reviews (`Again / Hard / Good / Easy`), edits, flags, suspends, and deletes automatically write back to the card's origin database.
+- **Active Target Routing**: Newly imported or created cards (from Decks, CSV, or `.apkg`) and AI TTS / uploaded media automatically write to the user's currently **active** storage slot.
+- **Graceful Offline Fallback**: External and local requests use a short `1.8s` timeout. If a Local Companion Server or Personal Supabase is offline, Flashtar skips only that backend's cards, displays a non-blocking banner (*"Local DB offline — showing available cards"*), and lets you study all available cards without interruption.
+
+---
+
+## Rich Media & Mizune Immersion Support
+
+Flashcards support optional rich-media fields (100% backward-compatible with text-only cards):
+
+- `sentence` — Full example sentence with strict inline HTML sanitization (`<span>`, `<b>`, `<strong>`, `<i>`, `<em>`, `<u>`, `<mark>`, `<ruby>`, `<rt>`, `<rp>`, `<br>`).
+- `reading` — Kana / furigana reading displayed on the card back.
+- `definition` — Structured meaning block on the card back.
+- `audio_url` — Playable audio button + optional auto-play on card flip (used for both Mizune sentence audio and AI TTS audio).
+- `image_url` — Scene screenshot rendered cleanly on the card back.
+- `video_clip_url` — Compact HTML5 video clip player on the card back.
+
+*(For Local Companion URLs, Flashtar automatically appends `?token=<apiToken>` to same-origin media URLs so standard `<audio>`, `<img>`, and `<video>` elements play directly without custom headers.)*
+
+---
+
+## Local Companion Server REST Contract
+
+All requests include `Authorization: Bearer <token>`:
+
+| Method & Path | Response | Purpose |
+| :--- | :--- | :--- |
+| `GET /health` | `200 { "ok": true, "version": "1.0.0" }` | Live connectivity check |
+| `GET /decks/{deck_id}/cards` | `200 { "cards": [ ... ] }` | Fetch cards & SRS state for merged deck loading |
+| `POST /decks/{deck_id}/cards` | `201 { "card": { ... } }` | Create / import cards when slot is active |
+| `PATCH /cards/{card_id}` | `200 { "card": { ... } }` | Persist SRS review updates, edits, flags, suspend |
+| `DELETE /cards/{card_id}` | `200 { "deleted": true }` | Delete card from local DB |
+| `POST /media` | `201 { "filename": "...", "url": "..." }` | Upload `multipart/form-data` (`file`) audio/image/video |
+| `GET /media/{filename}` | Binary media stream | Serve media with proper `Content-Type` & CORS (`?token=` supported) |
 
 ---
 
 ## Technology Stack
 
-- **Frontend**: Next.js 15 (App Router), React, TypeScript, Tailwind CSS, shadcn/ui.
-- **Backend & Database**: Supabase, PostgreSQL, PostgreSQL Row-Level Security (RLS).
-- **Internationalization**: `next-intl` (cookie-based language routing and persistence).
-- **Payment Processor**: Stripe (checkout, portal, webhook synchronization) & Paddle (recurring subscription management).
-- **AI Core**: OpenAI API (Structured Outputs schema validation).
+- **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI), Tiptap, `react-colorful`.
+- **Backend & Database**: Supabase (Auth, PostgreSQL, Row-Level Security), pure-Node AES-256-GCM encryption & AWS SigV4 signing.
+- **Import / Export**: `sql.js` (WASM) & `ankipack` for `.apkg` import/export, native CSV import/export.
+- **Audio TTS**: OpenAI TTS API (routed to the user's active custom storage slot).
 
 ---
 
-## Internationalization (i18n) Architecture
+## Database Schema & Migrations
 
-Flashtar utilizes `next-intl` for routing, language preferences persistence, and runtime lookups.
+Migrations live in `supabase/migrations/`. Key tables:
 
-### Supported Locales
-- English (`en`)
-- Spanish (`es`)
-- Brazilian Portuguese (`pt`)
-- Japanese (`ja`)
+- `profiles` — User identity, avatar metadata, `is_admin`, and `active_storage_slot` (`'default-supabase' | 'slot-1' | 'slot-2'`).
+- `user_storage_slots` — Per-user custom storage slot configs (`slot_id`, `provider`, `label`, `public_config`, AES-256-GCM `encrypted_credentials`, `last_status`, `last_checked_at`) with strict RLS (`auth.uid() = user_id`).
+- `decks` & `flashcards` — Master decks and cards (including optional rich-media columns).
+- `study_decks`, `deck_study_settings`, `study_cards` — Spaced-repetition decks, SM-2 settings, and study cards (including optional `sentence`, `reading`, `definition`, `audio_url`, `image_url`, `video_clip_url`).
+- `review_logs`, `study_sessions`, `user_study_stats` — Historical review telemetry and daily aggregates.
 
-### Directory Structure
-```text
-src/
-└── messages/
-    ├── en.json    # English Source of Truth
-    ├── es.json    # Spanish translations
-    ├── pt.json    # Portuguese translations
-    └── ja.json    # Japanese translations
-```
-
-### Type-Safe Translation Keys
-All translation files match the TypeScript interface schema defined in `global.d.ts` under `IntlMessages`. This enforces type-safe compiler errors when passing invalid keys to hooks like `useTranslations`.
-
----
-
-## Deterministic i18n Principles
-
-To avoid accidental English fallbacks, all developers must adhere to the following principles:
-
-1. **No Hardcoded UI Strings**: All labels, prompts, titles, placeholders, and tooltips must render through `t("key")`.
-2. **ICU Pluralization**: Never calculate plural values manually in code. Use the standard next-intl ICU syntax in translation files:
-   ```json
-   "cards_plural": "{count, plural, =1 {# card} other {# cards}}"
-   ```
-3. **No Direct Database Enum Rendering**: Card scheduling states (`new`, `learn`, `review`), difficulty presets, or billing plans must map through dictionary keys:
-   ```typescript
-   t(`state.${card.state}`)
-   ```
-4. **Localized Duration Suffixes**: Never concatenate time strings manually (e.g., `"${minutes}m"`). Use locale-aware parameters:
-   ```json
-   "duration_min_sec": "{minutes}m {seconds}s"
-   ```
-5. **Dynamic File Sizes**: File upload limits and sizes must format dynamically using translation keys:
-   ```json
-   "file_size": { "bytes": "Bytes", "kb": "KB", "mb": "MB", "gb": "GB" }
-   ```
-6. **Centralized Error Translation**: Database constraint failures, input validations, and API rejections must return structured error keys (`errors.generate.failed`) and map through the `translateError` helper.
-7. **Deterministic Relative Time Rendering**: All relative time formatting must use a globally provided reference time (`now`) to avoid client-server hydration mismatch issues. Define a request-time `now={new Date()}` Date object in the root layout `<NextIntlClientProvider>` to be shared across all descendant components.
-
----
-
-## Database Schemas
-
-### `profiles`
-Tracks user accounts, basic info, administrative flags, and preferred locales.
-```sql
-id UUID PRIMARY KEY REFERENCES auth.users
-email TEXT UNIQUE
-full_name TEXT
-avatar_url TEXT
-is_admin BOOLEAN DEFAULT false
-avatar_type TEXT DEFAULT 'google' -- 'google' | 'custom'
-custom_avatar_path TEXT
-preferred_language TEXT          -- Locale code ('en' | 'es' | etc.)
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `subscriptions`
-Maintains billing plans synchronized via Stripe and Paddle webhooks.
-```sql
-id UUID PRIMARY KEY
-user_id UUID REFERENCES profiles(id)
-stripe_customer_id TEXT
-stripe_subscription_id TEXT
-paddle_customer_id TEXT
-paddle_subscription_id TEXT
-billing_provider TEXT             -- 'stripe' | 'paddle'
-status TEXT                       -- 'active' | 'canceled' | etc.
-plan TEXT                         -- 'free' | 'pro'
-current_period_end TIMESTAMP WITH TIME ZONE
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `decks`
-Stores AI-generated parent decks.
-```sql
-id UUID PRIMARY KEY
-user_id UUID REFERENCES profiles(id)
-name TEXT NOT NULL
-description TEXT
-language TEXT DEFAULT 'English'
-card_type TEXT DEFAULT 'basic'    -- 'basic' | 'cloze' | 'mixed'
-difficulty TEXT DEFAULT 'intermediate'
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `flashcards`
-Contains parent cards generated by the AI engine.
-```sql
-id UUID PRIMARY KEY
-deck_id UUID REFERENCES decks(id) ON DELETE CASCADE
-front TEXT NOT NULL
-back TEXT NOT NULL
-card_type TEXT DEFAULT 'basic'
-position INTEGER DEFAULT 0
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `study_decks`
-Represents study folders configured by users for spaced repetition.
-```sql
-id UUID PRIMARY KEY
-user_id UUID REFERENCES profiles(id)
-name TEXT NOT NULL
-description TEXT
-emoji TEXT DEFAULT '📚'
-color TEXT DEFAULT '#6366f1'
-is_archived BOOLEAN DEFAULT false
-icon_type TEXT DEFAULT 'emoji'     -- 'emoji' | 'image'
-custom_icon_path TEXT
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `deck_study_settings`
-Configures daily review limits and SM-2 interval steps.
-```sql
-id UUID PRIMARY KEY
-study_deck_id UUID REFERENCES study_decks(id) ON DELETE CASCADE
-new_cards_per_day INTEGER DEFAULT 20
-max_reviews_per_day INTEGER DEFAULT 200
-learning_steps TEXT[] DEFAULT ARRAY['1m', '10m']
-graduating_interval INTEGER DEFAULT 1
-easy_interval INTEGER DEFAULT 4
-relearning_steps TEXT[] DEFAULT ARRAY['10m']
-leech_threshold INTEGER DEFAULT 8
-leech_action TEXT DEFAULT 'suspend'
-maximum_interval INTEGER DEFAULT 36500
-ease_minimum INTEGER DEFAULT 1300
-new_card_order TEXT DEFAULT 'due'
-show_confidence_bar BOOLEAN DEFAULT true
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `study_cards`
-Maintains individual learning schedules for flashcards snapshot into study folders.
-```sql
-id UUID PRIMARY KEY
-study_deck_id UUID REFERENCES study_decks(id) ON DELETE CASCADE
-user_id UUID REFERENCES profiles(id)
-front TEXT NOT NULL
-back TEXT NOT NULL
-card_type TEXT DEFAULT 'basic'
-media_refs TEXT[]
-source_flashcard_id UUID REFERENCES flashcards(id)
-source_deck_id UUID REFERENCES decks(id)
-import_id UUID
-state TEXT DEFAULT 'new'            -- 'new' | 'learn' | 'review' | etc.
-due_at TIMESTAMP WITH TIME ZONE
-last_reviewed_at TIMESTAMP WITH TIME ZONE
-ease_factor INTEGER DEFAULT 2500
-interval_days INTEGER DEFAULT 0
-repetitions INTEGER DEFAULT 0
-lapse_count INTEGER DEFAULT 0
-learning_step_index INTEGER DEFAULT 0
-tags TEXT[]
-is_flagged BOOLEAN DEFAULT false
-position INTEGER DEFAULT 0
-created_at TIMESTAMP WITH TIME ZONE
-updated_at TIMESTAMP WITH TIME ZONE
-```
-
-### `review_logs`
-Logs detailed historical results of card ratings for analysis.
-```sql
-id UUID PRIMARY KEY
-study_card_id UUID REFERENCES study_cards(id) ON DELETE CASCADE
-study_deck_id UUID REFERENCES study_decks(id) ON DELETE CASCADE
-user_id UUID REFERENCES profiles(id)
-session_id UUID
-confidence_pct INTEGER NOT NULL
-rating TEXT NOT NULL               -- 'again' | 'hard' | 'good' | 'easy'
-state_before TEXT NOT NULL
-state_after TEXT NOT NULL
-interval_before INTEGER NOT NULL
-interval_after INTEGER NOT NULL
-ease_before INTEGER
-ease_after INTEGER
-review_duration_ms INTEGER
-reviewed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-```
+### Latest Migration
+Apply `supabase/migrations/20261221000000_multi_storage_and_rich_cards.sql` to enable Multi-Database & Media Storage slots and Mizune rich-media columns.
 
 ---
 
 ## Environment Variables
 
-Configure a `.env.local` file inside the root directory:
+Copy `.env.example` to `.env.local` and configure:
+
 ```env
 # Supabase Configuration
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
-# OpenAI
-OPENAI_API_KEY=your-openai-api-key
+# Storage Slot Credential Encryption (AES-256-GCM)
+# Backward-compatible with DRIVE_TOKEN_ENCRYPTION_KEY if already set
+STORAGE_ENCRYPTION_KEY=your-32-byte-random-secret
 
-# Stripe (Payments)
-STRIPE_SECRET_KEY=your-stripe-secret-key
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=your-stripe-publishable-key
-STRIPE_WEBHOOK_SECRET=your-stripe-webhook-secret
-NEXT_PUBLIC_STRIPE_PRICE_ID_PRO=your-pro-plan-stripe-price-id
-
-# Paddle (Alternative Payments)
-PADDLE_CLIENT_TOKEN=your-paddle-client-token
-PADDLE_API_KEY=your-paddle-api-key
-PADDLE_WEBHOOK_SECRET=your-paddle-webhook-secret
-NEXT_PUBLIC_PADDLE_PRICE_ID_PRO=your-pro-plan-paddle-price-id
+# OpenAI (optional — used for AI TTS audio generation)
+OPENAI_API_KEY=sk-your-openai-key
 
 # App Domain URL
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# Admin Access Controls
-ADMIN_EMAILS=admin@yourdomain.com,superuser@yourdomain.com
+# Admin Access Controls (comma-separated emails)
+ADMIN_EMAILS=admin@example.com
 ```
 
 ---
 
 ## Local Development
 
-### 1. Pre-requisites
-Make sure you have Node.js (v18+) and npm installed.
-
-### 2. Installation
-Install project dependencies:
-```bash
-npm install
-```
-
-### 3. Database Initializer
-Ensure the Supabase CLI is installed, login, and start the local environment:
-```bash
-npx supabase start
-npx supabase db reset
-```
-
-### 4. Running Dev Server
-Run the local Next.js dev server with Turbopack enabled:
-```bash
-npm run dev
-```
-Navigate to `http://localhost:3000` to review the application.
+1. **Install dependencies** (Node.js 20+):
+   ```bash
+   npm install
+   ```
+2. **Configure `.env.local`** using `.env.example`.
+3. **Run the development server**:
+   ```bash
+   npm run dev
+   ```
+4. **Verify before pushing**:
+   ```bash
+   npm run typecheck
+   npm run build
+   ```
 
 ---
 
-## Development & QA Workflow
+## Deployment
 
-When implementing new modules or refactoring existing ones:
-
-1. **Key Registration**: Always define new keys in `en.json` first.
-2. **Locale Synchronization**: Instantly sync Spanish (`es.json`), Portuguese (`pt.json`), and Japanese (`ja.json`) translations.
-3. **Plural check**: Write dynamic text parameters using standard ICU templates.
-4. **Typecheck verification**: Compile types using `npm run typecheck` to verify no invalid keys exist.
-5. **ESLint Cleanliness**: Confirm code complies with standard guidelines using `npm run lint`.
-6. **Mobile Responsiveness**: Confirm layout does not break on smaller resolutions, especially with double-byte character expansions in Japanese.
-7. **Production Build Compilation**: Always confirm Next.js successfully compiles by executing `npm run build`.
-
----
-
-## Deployment & Administration
-
-Flashtar is deployed directly to **Vercel**. 
-
-- Set up environmental secrets in Vercel.
-- Configure webhooks pointing to your deployment endpoints (`/api/webhooks/stripe` and `/api/webhooks/paddle`).
-- Subscriptions are handled dynamically; the database status is automatically updated when a user upgrades via the payment portal.
-- Admin dashboard is available at `/admin` for users flagged with `is_admin = true` inside the `profiles` table.
+Flashtar deploys directly to **Vercel**. Set the environment variables from `.env.example` (including `STORAGE_ENCRYPTION_KEY`) in your Vercel project settings and apply the migrations in `supabase/migrations/` to your Supabase project.

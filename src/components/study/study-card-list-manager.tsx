@@ -28,6 +28,7 @@ import {
   pickAudioFileFromDevice,
   uploadMediaFileToActiveSlot,
 } from "@/lib/storage/upload-media-client";
+import { COMPANION_CARDS_CHANGED_EVENT } from "@/lib/storage/import-cards-client";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import type { StudyCard, CardAudio, CustomStorageSlotId } from "@/types";
 import type { LocalCompanionClientConfig, OfflineSlotNotice } from "@/lib/storage/types";
@@ -60,10 +61,15 @@ export function StudyCardListManager({
   const searchParamsRef = React.useRef(searchParams);
   searchParamsRef.current = searchParams;
 
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const [companionCards, setCompanionCards] = useState<StudyCard[]>([]);
   const [offlineNotices, setOfflineNotices] = useState<OfflineSlotNotice[]>(serverOfflineNotices);
 
-  // Fetch Local Companion cards for this deck in the browser
+  // Fetch Local Companion cards for this deck in the browser (and re-fetch when new cards are imported)
   useEffect(() => {
     if (companionConfigs.length === 0) return;
 
@@ -92,8 +98,18 @@ export function StudyCardListManager({
     }
 
     loadCompanion();
+
+    const handleChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ deckId?: string }>).detail;
+      if (!detail?.deckId || detail.deckId === deckId) {
+        loadCompanion();
+      }
+    };
+    window.addEventListener(COMPANION_CARDS_CHANGED_EVENT, handleChanged);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(COMPANION_CARDS_CHANGED_EVENT, handleChanged);
     };
   }, [companionConfigs, deckId, serverOfflineNotices]);
 
@@ -235,16 +251,46 @@ export function StudyCardListManager({
     setPrevEditOpen(editOpen);
   }, [editOpen, prevEditOpen]);
 
-  const filteredCompanionCards = searchVal.trim()
-    ? companionCards.filter(
-        (c) =>
-          c.front.toLowerCase().includes(searchVal.toLowerCase()) ||
-          c.back.toLowerCase().includes(searchVal.toLowerCase()) ||
-          (c.sentence ?? "").toLowerCase().includes(searchVal.toLowerCase())
-      )
-    : companionCards;
+  const stripHtmlForSort = (html: string) =>
+    html.replace(/<[^>]*>/g, "").trim().toLowerCase();
 
-  const mergedCards = currentPage === 1 ? [...initialCards, ...filteredCompanionCards] : initialCards;
+  const filteredCompanionCards = companionCards.filter((c) => {
+    if (currentSuspended === "suspended_only" && c.state !== "suspended") {
+      return false;
+    }
+    if (searchVal.trim()) {
+      const q = searchVal.toLowerCase();
+      return (
+        c.front.toLowerCase().includes(q) ||
+        c.back.toLowerCase().includes(q) ||
+        (c.sentence ?? "").toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const mergedCards = React.useMemo(() => {
+    const combined =
+      currentPage === 1 ? [...initialCards, ...filteredCompanionCards] : [...initialCards];
+
+    if (currentPage !== 1 || filteredCompanionCards.length === 0) {
+      return combined;
+    }
+
+    return combined.sort((a, b) => {
+      if (currentSort === "created_asc") {
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      }
+      if (currentSort === "name_asc") {
+        return stripHtmlForSort(a.front).localeCompare(stripHtmlForSort(b.front));
+      }
+      if (currentSort === "name_desc") {
+        return stripHtmlForSort(b.front).localeCompare(stripHtmlForSort(a.front));
+      }
+      // Default: created_desc (Date Created Newest)
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [initialCards, filteredCompanionCards, currentPage, currentSort]);
 
   const allPageIds = mergedCards.map((c) => c.id);
   const isAllSelected = allPageIds.length > 0 && allPageIds.every((id) => selectedIds.has(id));
@@ -376,6 +422,11 @@ export function StudyCardListManager({
             return;
           }
           setCompanionCards((prev) => prev.filter((c) => c.id !== extCard.id));
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent(COMPANION_CARDS_CHANGED_EVENT, { detail: { deckId } })
+            );
+          }
         } else {
           const res = await deletePersonalSlotCardAction({
             slotId: extCard.sourceSlotId as CustomStorageSlotId,
@@ -615,29 +666,48 @@ export function StudyCardListManager({
 
         {/* Filter and Sort */}
         <div className="flex items-center gap-2">
-          {/* Suspended Filter */}
-          <Select value={currentSuspended} onValueChange={handleSuspendedToggle}>
-            <SelectTrigger className="w-[160px] h-10 bg-background">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Show All Cards</SelectItem>
-              <SelectItem value="suspended_only">Suspended Only</SelectItem>
-            </SelectContent>
-          </Select>
+          {mounted ? (
+            <>
+              {/* Suspended Filter */}
+              <Select value={currentSuspended} onValueChange={handleSuspendedToggle}>
+                <SelectTrigger className="w-[160px] h-10 bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Show All Cards</SelectItem>
+                  <SelectItem value="suspended_only">Suspended Only</SelectItem>
+                </SelectContent>
+              </Select>
 
-          {/* Sort selector */}
-          <Select value={currentSort} onValueChange={handleSortChange}>
-            <SelectTrigger className="w-[180px] h-10 bg-background">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="created_desc">Date Created (Newest)</SelectItem>
-              <SelectItem value="created_asc">Date Created (Oldest)</SelectItem>
-              <SelectItem value="name_asc">Name (A-Z)</SelectItem>
-              <SelectItem value="name_desc">Name (Z-A)</SelectItem>
-            </SelectContent>
-          </Select>
+              {/* Sort selector */}
+              <Select value={currentSort} onValueChange={handleSortChange}>
+                <SelectTrigger className="w-[180px] h-10 bg-background">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="created_desc">Date Created (Newest)</SelectItem>
+                  <SelectItem value="created_asc">Date Created (Oldest)</SelectItem>
+                  <SelectItem value="name_asc">Name (A-Z)</SelectItem>
+                  <SelectItem value="name_desc">Name (Z-A)</SelectItem>
+                </SelectContent>
+              </Select>
+            </>
+          ) : (
+            <>
+              <div className="flex h-10 w-[160px] items-center rounded-md border border-input bg-background px-3 text-sm text-foreground">
+                {currentSuspended === "suspended_only" ? "Suspended Only" : "Show All Cards"}
+              </div>
+              <div className="flex h-10 w-[180px] items-center rounded-md border border-input bg-background px-3 text-sm text-foreground truncate">
+                {currentSort === "created_asc"
+                  ? "Date Created (Oldest)"
+                  : currentSort === "name_asc"
+                    ? "Name (A-Z)"
+                    : currentSort === "name_desc"
+                      ? "Name (Z-A)"
+                      : "Date Created (Newest)"}
+              </div>
+            </>
+          )}
         </div>
       </div>
 

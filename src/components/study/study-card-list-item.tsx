@@ -165,7 +165,9 @@ export const StudyCardListItem = memo(function StudyCardListItem({
         {/* Normal status items */}
         <div className="flex items-center gap-2 transition-opacity duration-200 group-hover:opacity-0">
           {dueStr && (
-            <span className="text-xs text-muted-foreground">{dueStr}</span>
+            <span className="text-xs text-muted-foreground" suppressHydrationWarning>
+              {dueStr}
+            </span>
           )}
           <Badge
             variant="outline"

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LogOut, Settings } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -22,6 +23,11 @@ interface UserMenuProps {
 
 export function UserMenu({ profile }: UserMenuProps) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const initials = profile?.full_name
     ? profile.full_name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
@@ -34,15 +40,23 @@ export function UserMenu({ profile }: UserMenuProps) {
     router.refresh();
   }
 
+  const avatarTrigger = (
+    <Button variant="ghost" className="relative h-9 w-9 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <Avatar className="h-9 w-9">
+        <AvatarImage src={getProfileAvatarDisplayUrl(profile) ?? undefined} alt={profile?.full_name ?? ""} />
+        <AvatarFallback>{initials}</AvatarFallback>
+      </Avatar>
+    </Button>
+  );
+
+  if (!mounted) {
+    return avatarTrigger;
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-9 w-9 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          <Avatar className="h-9 w-9">
-            <AvatarImage src={getProfileAvatarDisplayUrl(profile) ?? undefined} alt={profile?.full_name ?? ""} />
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
-        </Button>
+        {avatarTrigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <div className="flex flex-col space-y-1 p-2">
