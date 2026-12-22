@@ -12,7 +12,7 @@ import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { UserMenu } from "@/components/layout/user-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { Profile } from "@/types";
 
 interface DashboardShellClientProps {
@@ -51,6 +51,8 @@ function DashboardShellInner({
   currentPath: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isStudySession = /^\/study\/[^/]+\/session(\/|$)/.test(pathname ?? "");
   const [dueCount, setDueCount] = React.useState<number | null>(null);
 
   // Synchronize browser timezone to USER_TIMEZONE cookie
@@ -97,7 +99,7 @@ function DashboardShellInner({
         <AppSidebar profile={profile} dueCount={dueCount} />
 
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-16 border-b flex items-center justify-between px-4 md:px-6">
+          <header className="relative h-16 border-b flex items-center justify-between px-4 md:px-6">
             
             {/* Hamburger Trigger for Mobile Drawer */}
             <MobileSidebar profile={profile} dueCount={dueCount} />
@@ -108,8 +110,14 @@ function DashboardShellInner({
                 Flashtar
               </Link>
             </div>
+
+            {/* Optional dynamic centered header slot (used by Study Session top progress bar) */}
+            <div
+              id="flashtar-header-slot"
+              className="flex-1 min-w-0 mx-2 flex items-center justify-center md:pointer-events-none md:absolute md:inset-y-0 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-xl md:mx-0 md:px-4"
+            />
             
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex items-center gap-2 ml-auto shrink-0">
               <ThemeToggle />
               {profile ? (
                 <UserMenu profile={profile} />
@@ -124,7 +132,7 @@ function DashboardShellInner({
           <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
         </div>
       </div>
-      <BlackHoleCompanion />
+      {!isStudySession && <BlackHoleCompanion />}
     </div>
   );
 }

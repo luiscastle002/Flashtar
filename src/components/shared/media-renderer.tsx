@@ -50,14 +50,20 @@ export function MediaRenderer({
   const handleAudioPlay = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const proxyUrl = getProxyUrl(src);
-    
-    // Check for global active player registered by study display
+
+    // Play the direct URL first (matches StudyCardDisplay autoplay; HTML <audio> does not require CORS).
+    // Only fall back to /api/media/proxy if direct playback fails.
     if (typeof window !== "undefined" && (window as unknown as CustomWindow).playFlashtarAudio) {
-      (window as unknown as CustomWindow).playFlashtarAudio!(proxyUrl);
+      (window as unknown as CustomWindow).playFlashtarAudio!(src);
     } else {
-      const audio = new Audio(proxyUrl);
-      audio.play().catch((err) => console.error("Audio manual playback failed:", err));
+      const audio = new Audio(src);
+      audio.play().catch(() => {
+        const proxyUrl = getProxyUrl(src);
+        if (proxyUrl !== src) {
+          const fallback = new Audio(proxyUrl);
+          fallback.play().catch((err) => console.error("Audio manual playback failed:", err));
+        }
+      });
     }
   };
 

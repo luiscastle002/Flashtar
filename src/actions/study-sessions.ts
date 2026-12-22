@@ -504,24 +504,28 @@ export async function submitReview({
             .eq("user_id", user.id)
         ),
 
-    // 2. Insert the review log
+    // 2. Insert the review log (return its ID so Ctrl+Z undo can delete it cleanly)
     Promise.resolve(
-      supabase.from("review_logs").insert({
-        study_card_id: insertedCardId,
-        study_deck_id: card.study_deck_id,
-        user_id: user.id,
-        session_id: sessionId,
-        confidence_pct: confidencePct,
-        rating,
-        state_before: card.state,
-        state_after: result.state,
-        interval_before: card.interval_days,
-        interval_after: result.interval_days,
-        ease_before: card.ease_factor,
-        ease_after: result.ease_factor,
-        review_duration_ms: durationMs,
-        reviewed_at: new Date().toISOString(),
-      })
+      supabase
+        .from("review_logs")
+        .insert({
+          study_card_id: insertedCardId,
+          study_deck_id: card.study_deck_id,
+          user_id: user.id,
+          session_id: sessionId,
+          confidence_pct: confidencePct,
+          rating,
+          state_before: card.state,
+          state_after: result.state,
+          interval_before: card.interval_days,
+          interval_after: result.interval_days,
+          ease_before: card.ease_factor,
+          ease_after: result.ease_factor,
+          review_duration_ms: durationMs,
+          reviewed_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single()
     ),
   ];
 
@@ -573,12 +577,167 @@ export async function submitReview({
 
   promises.push(...statsCalls);
 
-  const results = await Promise.all(promises) as { error?: { message: string } | null }[];
+  const results = (await Promise.all(promises)) as Array<{
+    data?: { id?: string } | null;
+    error?: { message: string } | null;
+  }>;
 
   if (results[0] && results[0].error) return { error: results[0].error.message };
   if (results[1] && results[1].error) return { error: results[1].error.message };
 
-  return { data: { rating, result } };
+  const reviewLogId = results[1]?.data?.id ?? null;
+
+  return { data: { rating, result, reviewLogId, statDate: today } };
+}
+
+// ---------------------------------------------------------------------------
+// undoReviewAction
+// Rolls back the most recent review in the current session (Main Supabase).
+// ---------------------------------------------------------------------------
+
+export async function undoReviewAction({
+  sessionId,
+  deckId,
+  cardId,
+  reviewLogId,
+  rating,
+  isNewCard,
+  durationMs,
+  statDate,
+  previousSrs,
+  previousStats,
+}: {
+  sessionId: string;
+  deckId: string;
+  cardId: string;
+  reviewLogId?: string | null;
+  rating: "again" | "hard" | "good" | "easy";
+  isNewCard: boolean;
+  durationMs: number;
+  statDate?: string;
+  previousSrs: {
+    state: StudyCard["state"];
+    due_at: string;
+    last_reviewed_at: string | null;
+    ease_factor: number;
+    interval_days: number;
+    repetitions: number;
+    lapse_count: number;
+    learning_step_index: number;
+  };
+  previousStats: {
+    studied: number;
+    again: number;
+    hard: number;
+    good: number;
+    easy: number;
+    newSeen: number;
+  };
+}) {
+  const user = await getCurrentUser();
+  if (!user) return { error: "errors.auth.not_authenticated" };
+
+  const supabase = await createClient();
+
+  // 1. Restore study_cards to its exact pre-rating SRS snapshot
+  const { error: cardError } = await supabase
+    .from("study_cards")
+    .update({
+      state: previousSrs.state,
+      due_at: previousSrs.due_at,
+      last_reviewed_at: previousSrs.last_reviewed_at,
+      ease_factor: previousSrs.ease_factor,
+      interval_days: previousSrs.interval_days,
+      repetitions: previousSrs.repetitions,
+      lapse_count: previousSrs.lapse_count,
+      learning_step_index: previousSrs.learning_step_index,
+    })
+    .eq("id", cardId)
+    .eq("user_id", user.id);
+
+  if (cardError) return { error: cardError.message };
+
+  // 2. Delete the specific review_logs row created by that rating
+  if (reviewLogId) {
+    await supabase
+      .from("review_logs")
+      .delete()
+      .eq("id", reviewLogId)
+      .eq("user_id", user.id);
+  }
+
+  // 3. Restore study_sessions counters
+  const retentionPct =
+    previousStats.studied > 0
+      ? Math.round(((previousStats.good + previousStats.easy) / previousStats.studied) * 100)
+      : null;
+
+  const { data: sessionRow } = await supabase
+    .from("study_sessions")
+    .select("duration_ms")
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  await supabase
+    .from("study_sessions")
+    .update({
+      cards_studied: previousStats.studied,
+      cards_again: previousStats.again,
+      cards_hard: previousStats.hard,
+      cards_good: previousStats.good,
+      cards_easy: previousStats.easy,
+      new_cards_seen: previousStats.newSeen,
+      duration_ms: Math.max(0, (sessionRow?.duration_ms ?? 0) - durationMs),
+      retention_pct: retentionPct,
+    })
+    .eq("id", sessionId)
+    .eq("user_id", user.id);
+
+  // 4. Safely decrement daily user_study_stats (global & per-deck, clamped >= 0)
+  if (statDate) {
+    const targets: Array<string | null> = [null, deckId];
+    for (const targetDeckId of targets) {
+      const query = supabase
+        .from("user_study_stats")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("stat_date", statDate);
+
+      const { data: statRow } =
+        targetDeckId === null
+          ? await query.is("study_deck_id", null).maybeSingle()
+          : await query.eq("study_deck_id", targetDeckId).maybeSingle();
+
+      if (statRow) {
+        const nextReviewed = Math.max(0, (statRow.cards_reviewed ?? 0) - 1);
+        const nextAgain = Math.max(0, (statRow.cards_again ?? 0) - (rating === "again" ? 1 : 0));
+        const nextHard = Math.max(0, (statRow.cards_hard ?? 0) - (rating === "hard" ? 1 : 0));
+        const nextGood = Math.max(0, (statRow.cards_good ?? 0) - (rating === "good" ? 1 : 0));
+        const nextEasy = Math.max(0, (statRow.cards_easy ?? 0) - (rating === "easy" ? 1 : 0));
+        const nextNew = Math.max(0, (statRow.new_cards_seen ?? 0) - (isNewCard ? 1 : 0));
+        const nextTime = Math.max(0, (statRow.study_time_ms ?? 0) - durationMs);
+        const nextRetention =
+          nextReviewed > 0 ? Math.round(((nextGood + nextEasy) / nextReviewed) * 100) : null;
+
+        await supabase
+          .from("user_study_stats")
+          .update({
+            cards_reviewed: nextReviewed,
+            cards_again: nextAgain,
+            cards_hard: nextHard,
+            cards_good: nextGood,
+            cards_easy: nextEasy,
+            new_cards_seen: nextNew,
+            study_time_ms: nextTime,
+            retention_pct: nextRetention,
+          })
+          .eq("id", statRow.id);
+      }
+    }
+  }
+
+  return { success: true };
 }
 
 // ---------------------------------------------------------------------------

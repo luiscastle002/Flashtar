@@ -120,7 +120,7 @@ export function MediaNodeView(props: NodeViewProps) {
     window.addEventListener("mouseup", handleMouseUp);
   };
 
-  // Play/Pause toggler for audio attachments
+  // Play/Pause toggler for audio attachments (direct URL first, proxy fallback if needed)
   const handleAudioPlayToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -134,19 +134,22 @@ export function MediaNodeView(props: NodeViewProps) {
     }
 
     setIsLoading(true);
-    const streamUrl = getProxyUrl(src);
 
-    if (!audioRef.current) {
-      const audio = new Audio(streamUrl);
+    const startPlayback = (url: string, allowProxyFallback: boolean) => {
+      const audio = new Audio(url);
       audioRef.current = audio;
 
       audio.oncanplaythrough = () => {
         setIsLoading(false);
-        audio.play().catch((err) => {
-          console.error("Audio proxy play failed:", err);
-          setIsPlaying(false);
-        });
-        setIsPlaying(true);
+        audio
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+          })
+          .catch((err) => {
+            console.error("Audio play failed:", err);
+            setIsPlaying(false);
+          });
       };
 
       audio.onended = () => {
@@ -154,18 +157,33 @@ export function MediaNodeView(props: NodeViewProps) {
       };
 
       audio.onerror = () => {
+        if (allowProxyFallback) {
+          const proxyUrl = getProxyUrl(src);
+          if (proxyUrl && proxyUrl !== url) {
+            startPlayback(proxyUrl, false);
+            return;
+          }
+        }
+        audioRef.current = null;
         setIsLoading(false);
         setIsPlaying(false);
-        console.error("Audio proxy failed to load from:", src);
+        console.error("Audio failed to load from:", src);
       };
+    };
+
+    if (!audioRef.current) {
+      startPlayback(src, true);
     } else {
-      audioRef.current.play().then(() => {
-        setIsLoading(false);
-        setIsPlaying(true);
-      }).catch((err) => {
-        console.error("Audio playback resume failed:", err);
-        setIsPlaying(false);
-      });
+      audioRef.current
+        .play()
+        .then(() => {
+          setIsLoading(false);
+          setIsPlaying(true);
+        })
+        .catch(() => {
+          audioRef.current = null;
+          startPlayback(src, true);
+        });
     }
   };
 

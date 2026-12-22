@@ -21,9 +21,14 @@ function pctToZoneIndex(pct: number): number {
 interface ConfidenceBarProps {
   onRate: (pct: number) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
-export function ConfidenceBar({ onRate, disabled = false }: ConfidenceBarProps) {
+export function ConfidenceBar({
+  onRate,
+  disabled = false,
+  compact = false,
+}: ConfidenceBarProps) {
   const [fillPct, setFillPct] = useState<number | null>(null);
   const [hoveredZone, setHoveredZone] = useState<number | null>(null);
   const [isDesktop, setIsDesktop] = useState(true);
@@ -88,24 +93,38 @@ export function ConfidenceBar({ onRate, disabled = false }: ConfidenceBarProps) 
   };
 
   return (
-    <div className="space-y-3">
-      {/* Zone label */}
-      <div className="flex items-center justify-center h-6">
-        {displayZone !== null && (
-          <span
-            className="text-sm font-semibold transition-colors duration-150"
-            style={{ color: ZONE_COLORS[displayZone] }}
-          >
-            {ZONE_LABELS[displayZone]}
-          </span>
-        )}
-      </div>
+    <div className={cn("relative w-full", compact ? "space-y-1" : "space-y-3")}>
+      {/* Zone label: floats neatly above the bar in compact footer mode */}
+      {compact ? (
+        displayZone !== null && (
+          <div className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
+            <span
+              className="text-xs font-semibold transition-colors duration-150 drop-shadow-sm"
+              style={{ color: ZONE_COLORS[displayZone] }}
+            >
+              {ZONE_LABELS[displayZone]}
+            </span>
+          </div>
+        )
+      ) : (
+        <div className="flex items-center justify-center h-6">
+          {displayZone !== null && (
+            <span
+              className="text-sm font-semibold transition-colors duration-150"
+              style={{ color: ZONE_COLORS[displayZone] }}
+            >
+              {ZONE_LABELS[displayZone]}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* The bar itself */}
       <div
         ref={barRef}
         className={cn(
-          "relative h-10 rounded-full overflow-hidden cursor-pointer select-none",
+          "relative rounded-full overflow-hidden cursor-pointer select-none",
+          compact ? "h-7" : "h-10",
           "border border-border/50",
           disabled && "opacity-50 cursor-not-allowed"
         )}

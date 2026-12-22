@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Flag, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { parseHtmlContent } from "@/lib/media/html-parser";
 import { resolveAudioUrl } from "@/lib/media/audio-resolver";
 import { sanitizeSentenceHtml } from "@/lib/storage/sanitize-sentence";
+import { extractSideVisualMedia } from "@/lib/media/extract-visual-media";
+import { VisualMediaCarousel } from "@/components/study/session/visual-media-carousel";
 
 interface CustomWindow extends Window {
   playFlashtarAudio?: (url: string) => void;
@@ -25,6 +27,10 @@ interface StudyCardDisplayProps {
   isCourse?: boolean;
   /** Optional override for persisting flag changes (used for multi-storage slots) */
   onToggleFlag?: (card: StudyCard, newValue: boolean) => Promise<void> | void;
+  /** Rating controls (ConfidenceBar or ClassicButtons) rendered inside the Back footer bar */
+  backFooterCenter?: React.ReactNode;
+  /** When true (e.g. Edit/Suspend/Delete dialog open), pauses carousel ArrowLeft/ArrowRight shortcuts */
+  disableMediaShortcuts?: boolean;
 }
 
 function getAudioUrl(audio: CardAudio, cardUpdatedAt: string): string {
@@ -55,6 +61,68 @@ const CARD_STATE_LABELS: Record<string, string> = {
   leech: "Leech",
 };
 
+function getPlainTextLength(html: string | null | undefined): number {
+  if (!html) return 0;
+  return html
+    .replace(/<[^>]*>/g, "")
+    .replace(/\[sound:[^\]]*\]/gi, "")
+    .replace(/\s+/g, " ")
+    .trim().length;
+}
+
+function getFrontFontClass(charLen: number, hasSplitPane: boolean): string {
+  if (charLen <= 12) {
+    return hasSplitPane
+      ? "text-3xl sm:text-4xl md:text-5xl leading-snug"
+      : "text-4xl sm:text-5xl md:text-6xl leading-snug";
+  }
+  if (charLen <= 35) {
+    return hasSplitPane
+      ? "text-2xl sm:text-3xl md:text-4xl leading-snug"
+      : "text-3xl sm:text-4xl md:text-5xl leading-snug";
+  }
+  if (charLen <= 80) {
+    return hasSplitPane
+      ? "text-xl sm:text-2xl leading-relaxed"
+      : "text-2xl sm:text-3xl leading-relaxed";
+  }
+  if (charLen <= 180) {
+    return hasSplitPane
+      ? "text-base sm:text-lg leading-relaxed"
+      : "text-lg sm:text-xl leading-relaxed";
+  }
+  return hasSplitPane
+    ? "text-sm sm:text-base leading-relaxed"
+    : "text-base sm:text-lg leading-relaxed";
+}
+
+function getBackFontClass(charLen: number, hasSplitPane: boolean): string {
+  if (charLen <= 20) {
+    return hasSplitPane
+      ? "text-2xl sm:text-3xl md:text-4xl leading-snug"
+      : "text-3xl sm:text-4xl md:text-5xl leading-snug";
+  }
+  if (charLen <= 60) {
+    return hasSplitPane
+      ? "text-xl sm:text-2xl leading-relaxed"
+      : "text-2xl sm:text-3xl leading-relaxed";
+  }
+  if (charLen <= 140) {
+    return hasSplitPane
+      ? "text-base sm:text-xl leading-relaxed"
+      : "text-lg sm:text-2xl leading-relaxed";
+  }
+  return hasSplitPane
+    ? "text-sm sm:text-base leading-relaxed"
+    : "text-base sm:text-lg leading-relaxed";
+}
+
+function getSentenceFontClass(charLen: number): string {
+  if (charLen <= 40) return "text-lg sm:text-xl leading-relaxed";
+  if (charLen <= 110) return "text-base sm:text-lg leading-relaxed";
+  return "text-sm sm:text-base leading-relaxed";
+}
+
 export function StudyCardDisplay({
   card,
   isFlipped,
@@ -63,10 +131,11 @@ export function StudyCardDisplay({
   autoplayAudioBack = false,
   isCourse = false,
   onToggleFlag,
+  backFooterCenter,
+  disableMediaShortcuts = false,
 }: StudyCardDisplayProps) {
   const [flagged, setFlagged] = useState(card.is_flagged);
 
-  // Sync state when card changes
   useEffect(() => {
     setFlagged(card.is_flagged);
   }, [card.is_flagged]);
@@ -87,14 +156,12 @@ export function StudyCardDisplay({
     const dbAudios = card.audios?.filter((a) => a.side === side) || [];
     const htmlContent = side === "front" ? card.front : card.back;
 
-    // Parse out any remote media attachments of type audio
     const remoteAudios: CardAudio[] = [];
     if (htmlContent) {
       const mediaRegex = /<div\s+([^>]*data-type="media-attachment"[^>]*)>([\s\S]*?)<\/div>/g;
       let match;
       while ((match = mediaRegex.exec(htmlContent)) !== null) {
         const attributesStr = match[1];
-
         const getAttr = (name: string) => {
           const matchAttr =
             attributesStr.match(new RegExp(`data-${name}="([^"]*)"`)) ||
@@ -122,7 +189,6 @@ export function StudyCardDisplay({
       }
     }
 
-    // Direct rich-media audio_url (Mizune / AI TTS) plays on back flip
     const directAudio: CardAudio[] =
       side === "back" && card.audio_url
         ? [
@@ -142,7 +208,6 @@ export function StudyCardDisplay({
           ]
         : [];
 
-    // Deduplicate by file_id
     const combined = [...dbAudios, ...remoteAudios, ...directAudio];
     const seen = new Set<string>();
     return combined.filter((a) => {
@@ -195,12 +260,25 @@ export function StudyCardDisplay({
 
   useEffect(() => {
     (window as CustomWindow).playFlashtarAudio = (url: string) => {
-      if (sharedAudioRef.current) {
-        sharedAudioRef.current.pause();
-        sharedAudioRef.current.src = url;
-        sharedAudioRef.current.load();
-        sharedAudioRef.current.play().catch((e) => console.error("Manual play failed:", e));
-      }
+      if (!sharedAudioRef.current || !url) return;
+      const audio = sharedAudioRef.current;
+      audio.pause();
+      audio.onended = null;
+      audio.src = url;
+      audio.load();
+      audio.play().catch((e) => {
+        const isRemoteDirect =
+          (url.startsWith("http://") || url.startsWith("https://")) &&
+          !url.includes("localhost") &&
+          !url.includes("127.0.0.1");
+        if (isRemoteDirect) {
+          audio.src = `/api/media/proxy?url=${encodeURIComponent(url)}`;
+          audio.load();
+          audio.play().catch((proxyErr) => console.error("Manual play failed:", proxyErr));
+        } else {
+          console.error("Manual play failed:", e);
+        }
+      });
     };
 
     return () => {
@@ -233,17 +311,6 @@ export function StudyCardDisplay({
       await updateStudyCard(card.id, { is_flagged: newValue });
     }
   }
-
-  const [isAnimating, setIsAnimating] = useState(false);
-
-  useEffect(() => {
-    setIsAnimating(true);
-    const timer = setTimeout(() => setIsAnimating(false), 500);
-    return () => clearTimeout(timer);
-  }, [isFlipped, card.id]);
-
-  const showFront = !isFlipped || isAnimating;
-  const showBack = isFlipped || isAnimating;
 
   const processHtml = (html: string, side: "front" | "back") => {
     if (!html) return "";
@@ -317,7 +384,7 @@ export function StudyCardDisplay({
       <Button
         variant="outline"
         size="icon"
-        className="h-9 w-9 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition mx-auto mt-3"
+        className="h-9 w-9 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition mx-auto mt-2"
         onClick={(e) => {
           e.stopPropagation();
           handleManualPlay(url);
@@ -331,6 +398,10 @@ export function StudyCardDisplay({
     );
   };
 
+  // Extract visual media per side so left pane has zero duplicate <img>/<video>
+  const frontExtracted = useMemo(() => extractSideVisualMedia(card, "front"), [card]);
+  const backExtracted = useMemo(() => extractSideVisualMedia(card, "back"), [card]);
+
   const sanitizedSentence = sanitizeSentenceHtml(card.sentence);
 
   const normalizeCompareText = (str: string | null | undefined) =>
@@ -340,223 +411,259 @@ export function StudyCardDisplay({
       .trim()
       .toLowerCase();
 
-  const normalizedBack = normalizeCompareText(card.back);
+  const normalizedBack = normalizeCompareText(backExtracted.cleanedHtml);
   const normalizedDef = normalizeCompareText(card.definition);
   const showDistinctDefinition =
     Boolean(card.definition?.trim()) && normalizedDef !== normalizedBack;
 
+  const activeSide = isFlipped ? "back" : "front";
+  const activeVisualMedia = isFlipped
+    ? backExtracted.visualMedia
+    : frontExtracted.visualMedia;
+  const hasSplitPane = activeVisualMedia.length > 0;
+  const resetKey = `${card.id}-${activeSide}`;
+
+  const frontCharLen = getPlainTextLength(frontExtracted.cleanedHtml);
+  const backCharLen = getPlainTextLength(backExtracted.cleanedHtml);
+  const sentenceCharLen = getPlainTextLength(card.sentence);
+
   return (
-    <div className="relative flex-1 flex flex-col min-h-[340px]">
-      {/* Card container with 3D flip */}
+    <div
+      key={resetKey}
+      className={cn(
+        "relative flex-1 min-h-0 flex flex-col rounded-2xl border border-zinc-800/90 bg-card/90 shadow-sm",
+        "animate-in fade-in zoom-in-[0.995] duration-150 overflow-visible"
+      )}
+    >
+      {/* Card Body: Adaptive Single-Column vs Split-Pane */}
       <div
-        className="relative flex-1 cursor-pointer"
-        style={{ perspective: "1200px" }}
-        onClick={onFlip}
+        className={cn(
+          "flex-1 min-h-0 w-full",
+          hasSplitPane
+            ? "grid grid-cols-1 lg:grid-cols-2"
+            : "flex flex-col"
+        )}
       >
+        {/* Left Pane (or Full-Width Pane when no visual media) — flex-1 ensures full height for vertical centering */}
         <div
           className={cn(
-            "absolute inset-0 transition-all duration-500",
-            "[transform-style:preserve-3d]",
-            isFlipped ? "[transform:rotateY(180deg)]" : "[transform:rotateY(0deg)]"
+            "flex-1 flex flex-col min-h-0 w-full",
+            hasSplitPane && "lg:border-r lg:border-zinc-800/80"
           )}
         >
-          {/* Front face */}
-          <div
-            className={cn(
-              "absolute inset-0 rounded-2xl border bg-card shadow-sm flex flex-col",
-              !isFlipped ? "pointer-events-auto z-10" : "pointer-events-none z-0"
-            )}
-            style={{
-              WebkitBackfaceVisibility: "hidden",
-              backfaceVisibility: "hidden",
-              transform: "rotateY(0deg) translateZ(1px)",
-            }}
-          >
-            {showFront && (
-              <>
-                <div
-                  className={cn(
-                    "flex-1 px-6 py-4 flex flex-col",
-                    isAnimating ? "overflow-hidden" : "overflow-y-auto"
-                  )}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="my-auto w-full text-center flex flex-col justify-center items-center gap-3">
-                    <div className="text-center text-lg md:text-2xl font-medium leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
-                      {parseHtmlContent(processHtml(card.front, "front"))}
-                    </div>
-                    {sanitizedSentence && (
-                      <div
-                        className="text-sm md:text-base text-muted-foreground leading-relaxed max-w-prose mx-auto px-2"
-                        dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
-                      />
-                    )}
-                    {!isCourse && renderPlayButton("front")}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between px-5 py-3 border-t text-xs text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="capitalize text-xs">
-                      {CARD_STATE_LABELS[card.state] ?? card.state}
-                    </Badge>
-                    {card.sourceSlotId && card.sourceSlotId !== "default-supabase" && (
-                      <Badge
-                        variant="secondary"
-                        className="text-[10px] font-mono uppercase tracking-wider"
-                      >
-                        {card.sourceSlotId}
-                      </Badge>
-                    )}
-                  </div>
-                  <span className="opacity-60">Click or press Space to reveal</span>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Back face */}
-          <div
-            className={cn(
-              "absolute inset-0 rounded-2xl border bg-card shadow-sm flex flex-col",
-              isFlipped ? "pointer-events-auto z-10" : "pointer-events-none z-0"
-            )}
-            style={{
-              WebkitBackfaceVisibility: "hidden",
-              backfaceVisibility: "hidden",
-              transform: "rotateY(180deg) translateZ(1px)",
-            }}
-          >
-            {showBack && (
-              <>
-                {/* Front content (small) with option to replay audio */}
-                <div className="px-5 py-3 border-b bg-muted/40 rounded-t-2xl flex items-center justify-between">
-                  <div className="text-sm text-muted-foreground text-center line-clamp-2 flex-1">
-                    {parseHtmlContent(processHtml(card.front, "front"), { isPreview: true })}
-                  </div>
-                  {!card.front.includes("[sound:") &&
-                    !card.front.includes('data-type="audio"') &&
-                    card.audios?.some((a) => a.side === "front") && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 rounded-full hover:bg-muted text-muted-foreground ml-2 shrink-0"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const frontAudios =
-                            card.audios?.filter((a) => a.side === "front") || [];
-                          if (frontAudios[0]) {
-                            const url = getAudioUrl(frontAudios[0], card.updated_at);
-                            if (url) handleManualPlay(url);
-                          }
-                        }}
-                        type="button"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                </div>
-
-                {/* Answer + Rich Media / Mizune fields */}
-                <div
-                  className={cn(
-                    "flex-1 px-6 py-4 flex flex-col",
-                    isAnimating ? "overflow-hidden" : "overflow-y-auto"
-                  )}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="my-auto w-full text-center flex flex-col justify-center items-center gap-3">
-                    {/* Optional Reading (kana / furigana) */}
-                    {card.reading && (
-                      <p className="text-sm md:text-base font-medium text-zinc-400 tracking-wide">
-                        {card.reading}
-                      </p>
-                    )}
-
-                    {/* Main Back content */}
-                    {card.back && (
-                      <div className="text-center text-lg md:text-xl leading-relaxed max-w-prose whitespace-pre-wrap break-words mx-auto">
-                        {parseHtmlContent(processHtml(card.back, "back"))}
-                      </div>
-                    )}
-
-                    {/* Optional Definition (suppressed if identical to Back text) */}
-                    {showDistinctDefinition && card.definition && (
-                      <div className="text-sm md:text-base text-zinc-300 leading-relaxed max-w-prose mx-auto rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-left whitespace-pre-wrap">
-                        {card.definition}
-                      </div>
-                    )}
-
-                    {/* Optional Highlighted Sentence */}
-                    {sanitizedSentence && (
-                      <div
-                        className="text-sm text-muted-foreground leading-relaxed max-w-prose mx-auto"
-                        dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
-                      />
-                    )}
-
-                    {/* Audio replay button (handles direct audio_url + card_audios) */}
-                    {renderPlayButton("back")}
-
-                    {/* Optional Scene Screenshot */}
-                    {card.image_url && (
-                      <div className="w-full max-w-md mx-auto pt-1">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={card.image_url}
-                          alt="Card scene"
-                          loading="lazy"
-                          className="w-full max-h-56 object-contain rounded-xl border border-zinc-800 bg-black/40 mx-auto"
-                        />
-                      </div>
-                    )}
-
-                    {/* Optional Video Clip */}
-                    {card.video_clip_url && (
-                      <div className="w-full max-w-md mx-auto pt-1">
-                        <video
-                          src={card.video_clip_url}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full max-h-56 rounded-xl border border-zinc-800 bg-black mx-auto"
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between px-5 py-3 border-t text-xs text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    {card.tags.length > 0 &&
-                      card.tags.slice(0, 3).map((tag) => (
-                        <Badge key={tag} variant="secondary" className="text-xs">
-                          {tag}
-                        </Badge>
-                      ))}
-                  </div>
+          {/* Back-side compact prompt header inside the Left Pane */}
+          {isFlipped && (
+            <div className="px-5 py-2.5 border-b border-zinc-800/70 bg-muted/25 rounded-tl-2xl flex items-center justify-between gap-2 shrink-0">
+              <div className="text-xs sm:text-sm text-muted-foreground text-center line-clamp-1 flex-1">
+                {parseHtmlContent(processHtml(frontExtracted.cleanedHtml, "front"), {
+                  isPreview: true,
+                })}
+              </div>
+              {!card.front.includes("[sound:") &&
+                !card.front.includes('data-type="audio"') &&
+                card.audios?.some((a) => a.side === "front") && (
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className={cn(
-                      "h-6 px-2 text-xs",
-                      flagged ? "text-amber-500" : "text-muted-foreground"
-                    )}
+                    size="icon"
+                    className="h-6 w-6 rounded-full hover:bg-muted text-muted-foreground shrink-0"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleFlag();
+                      const frontAudios = card.audios?.filter((a) => a.side === "front") || [];
+                      if (frontAudios[0]) {
+                        const url = getAudioUrl(frontAudios[0], card.updated_at);
+                        if (url) handleManualPlay(url);
+                      }
                     }}
                     type="button"
                   >
-                    <Flag className={cn("h-3 w-3 mr-1", flagged && "fill-amber-500")} />
-                    {flagged ? "Flagged" : "Flag"}
+                    <Volume2 className="h-3.5 w-3.5" />
                   </Button>
-                </div>
-              </>
-            )}
+                )}
+            </div>
+          )}
+
+          {/* Main Text & Audio Content — overflow-safe vertical centering with draggable scrollbar on long text */}
+          <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-6 sm:px-10 py-6 flex flex-col">
+            <div className="my-auto w-full text-center flex flex-col justify-center items-center gap-4">
+              {!isFlipped ? (
+                <>
+                  {/* Front Content */}
+                  <div
+                    className={cn(
+                      "text-center font-medium max-w-2xl whitespace-pre-wrap break-words mx-auto select-text",
+                      getFrontFontClass(frontCharLen, hasSplitPane)
+                    )}
+                  >
+                    {parseHtmlContent(processHtml(frontExtracted.cleanedHtml, "front"))}
+                  </div>
+                  {sanitizedSentence && (
+                    <div
+                      className={cn(
+                        "text-muted-foreground max-w-2xl mx-auto px-2 select-text",
+                        getSentenceFontClass(sentenceCharLen)
+                      )}
+                      dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
+                    />
+                  )}
+                  {!isCourse && renderPlayButton("front")}
+                </>
+              ) : (
+                <>
+                  {/* Back Content */}
+                  {card.reading && (
+                    <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide select-text">
+                      {card.reading}
+                    </p>
+                  )}
+
+                  {backExtracted.cleanedHtml && (
+                    <div
+                      className={cn(
+                        "text-center font-medium max-w-2xl whitespace-pre-wrap break-words mx-auto select-text",
+                        getBackFontClass(backCharLen, hasSplitPane)
+                      )}
+                    >
+                      {parseHtmlContent(processHtml(backExtracted.cleanedHtml, "back"))}
+                    </div>
+                  )}
+
+                  {showDistinctDefinition && card.definition && (
+                    <div className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl mx-auto rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-left whitespace-pre-wrap select-text">
+                      {card.definition}
+                    </div>
+                  )}
+
+                  {sanitizedSentence && (
+                    <div
+                      className={cn(
+                        "text-muted-foreground max-w-2xl mx-auto select-text",
+                        getSentenceFontClass(sentenceCharLen)
+                      )}
+                      dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
+                    />
+                  )}
+
+                  {/* Audio replay button always stays in the left pane */}
+                  {renderPlayButton("back")}
+                </>
+              )}
+            </div>
           </div>
         </div>
+
+        {/* Right Pane: Visual Media Only (Images & Videos) */}
+        {hasSplitPane && (
+          <div className="flex items-center justify-center min-h-[240px] lg:min-h-0 h-full border-t lg:border-t-0 border-zinc-800/80 overflow-hidden">
+            <VisualMediaCarousel
+              items={activeVisualMedia}
+              resetKey={resetKey}
+              keyboardEnabled={!disableMediaShortcuts}
+            />
+          </div>
+        )}
       </div>
+
+      {/* Integrated Bottom Action Footer Bar */}
+      {!isFlipped ? (
+        <div
+          className="shrink-0 grid grid-cols-3 items-center gap-3 px-4 sm:px-6 py-3 border-t border-zinc-800/90 bg-card/80 rounded-b-2xl text-xs text-muted-foreground"
+        >
+          {/* Left: Status & Source Badges */}
+          <div className="flex items-center gap-2 min-w-0">
+            <Badge variant="outline" className="capitalize text-xs shrink-0">
+              {CARD_STATE_LABELS[card.state] ?? card.state}
+            </Badge>
+            {card.sourceSlotId && card.sourceSlotId !== "default-supabase" && (
+              <Badge
+                variant="secondary"
+                className="text-[10px] font-mono uppercase tracking-wider shrink-0"
+              >
+                {card.sourceSlotId}
+              </Badge>
+            )}
+          </div>
+
+          {/* Center: Show Answer Button */}
+          <div className="flex justify-center">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onFlip}
+              className="px-5 h-9 border-zinc-700 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-100"
+            >
+              Show Answer
+              <span className="ml-2 text-[11px] opacity-60 font-mono">Space</span>
+            </Button>
+          </div>
+
+          {/* Right: Reveal Hint */}
+          <div className="flex justify-end">
+            <span className="hidden sm:inline opacity-60 text-right truncate">
+              Press Space to reveal
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="shrink-0 flex flex-col md:flex-row md:items-center gap-3 px-4 sm:px-6 py-3 border-t border-zinc-800/90 bg-card/80 rounded-b-2xl text-xs text-muted-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Mobile top row: Tags + Flag; Desktop: Left tags, Center rating, Right flag */}
+          <div className="flex items-center justify-between md:justify-start md:w-36 lg:w-44 shrink-0 gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {card.tags.length > 0 &&
+                card.tags.slice(0, 3).map((tag) => (
+                  <Badge key={tag} variant="secondary" className="text-xs">
+                    {tag}
+                  </Badge>
+                ))}
+            </div>
+            {/* Mobile-only Flag button */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "h-7 px-2 text-xs md:hidden",
+                flagged ? "text-amber-500" : "text-muted-foreground"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleFlag();
+              }}
+              type="button"
+            >
+              <Flag className={cn("h-3.5 w-3.5 mr-1", flagged && "fill-amber-500")} />
+              {flagged ? "Flagged" : "Flag"}
+            </Button>
+          </div>
+
+          {/* Center: Rating Bar or Classic Buttons */}
+          <div className="flex-1 flex justify-center min-w-0">
+            <div className="w-full max-w-xl">{backFooterCenter}</div>
+          </div>
+
+          {/* Desktop Right: Flag button */}
+          <div className="hidden md:flex items-center justify-end md:w-36 lg:w-44 shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "h-8 px-2.5 text-xs",
+                flagged ? "text-amber-500" : "text-muted-foreground"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleFlag();
+              }}
+              type="button"
+            >
+              <Flag className={cn("h-3.5 w-3.5 mr-1.5", flagged && "fill-amber-500")} />
+              {flagged ? "Flagged" : "Flag"}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
