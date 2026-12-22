@@ -23,12 +23,20 @@ import {
   deleteLocalCompanionCard,
   fetchLocalCompanionDeckCards,
   patchLocalCompanionCard,
+  uploadLocalCompanionMedia,
 } from "@/lib/storage/providers/local-companion";
 import {
   pickAudioFileFromDevice,
   uploadMediaFileToActiveSlot,
 } from "@/lib/storage/upload-media-client";
 import { COMPANION_CARDS_CHANGED_EVENT } from "@/lib/storage/import-cards-client";
+import {
+  CardRichFieldsEditor,
+  EMPTY_RICH_FIELDS,
+  buildRichFieldsPatch,
+  cardToRichFieldsValue,
+  type CardRichFieldsValue,
+} from "@/components/study/card-rich-fields-editor";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import type { StudyCard, CardAudio, CustomStorageSlotId } from "@/types";
 import type { LocalCompanionClientConfig, OfflineSlotNotice } from "@/lib/storage/types";
@@ -130,6 +138,9 @@ export function StudyCardListManager({
   const [editFront, setEditFront] = useState("");
   const [editBack, setEditBack] = useState("");
   const [editTags, setEditTags] = useState("");
+  const [editRichFields, setEditRichFields] = useState<CardRichFieldsValue>({
+    ...EMPTY_RICH_FIELDS,
+  });
   const [bulkAddTags, setBulkAddTags] = useState("");
   const [bulkRemoveTags, setBulkRemoveTags] = useState("");
   const [bulkFlagAction, setBulkFlagAction] = useState<"no_change" | "flag" | "unflag">("no_change");
@@ -165,14 +176,31 @@ export function StudyCardListManager({
       const file = await pickAudioFileFromDevice();
       if (!file) return;
 
-      const uploadRes = await uploadMediaFileToActiveSlot(file);
-      if (uploadRes.error || !uploadRes.url) {
-        toast.error(uploadRes.error ?? "Failed to upload audio.");
-        return;
+      const editingCompanionCfg =
+        editingCard.sourceSlotId && editingCard.sourceSlotId !== "default-supabase"
+          ? companionConfigs.find((c) => c.slotId === editingCard.sourceSlotId) ?? null
+          : null;
+
+      let uploadedUrl: string | undefined;
+      if (editingCompanionCfg) {
+        const localRes = await uploadLocalCompanionMedia(editingCompanionCfg, file, file.name);
+        if (localRes.error || !localRes.url) {
+          toast.error(localRes.error ?? "Failed to upload audio.");
+          return;
+        }
+        uploadedUrl = localRes.url;
+      } else {
+        const uploadRes = await uploadMediaFileToActiveSlot(file);
+        if (uploadRes.error || !uploadRes.url) {
+          toast.error(uploadRes.error ?? "Failed to upload audio.");
+          return;
+        }
+        uploadedUrl = uploadRes.url;
       }
 
       if (!editingCard.source_flashcard_id) {
-        toast.info("Audio uploaded to your active storage slot.");
+        setEditRichFields((prev) => ({ ...prev, audio_url: uploadedUrl! }));
+        toast.success("Audio uploaded and attached to card audio field.");
         return;
       }
 
@@ -180,7 +208,7 @@ export function StudyCardListManager({
       const res = await registerCardAudioUrlAction({
         flashcardId: editingCard.source_flashcard_id,
         side,
-        audioUrl: uploadRes.url,
+        audioUrl: uploadedUrl,
         audioHash,
         filename: file.name,
         fileSize: file.size,
@@ -325,6 +353,7 @@ export function StudyCardListManager({
     setEditFront(card.front);
     setEditBack(card.back);
     setEditTags(card.tags?.join(", ") ?? "");
+    setEditRichFields(cardToRichFieldsValue(card));
     lastFocusedCardId.current = card.id;
     setEditOpen(true);
   }, []);
@@ -500,6 +529,7 @@ export function StudyCardListManager({
         setEditFront(card.front);
         setEditBack(card.back);
         setEditTags(card.tags?.join(", ") ?? "");
+        setEditRichFields(cardToRichFieldsValue(card));
         lastFocusedCardId.current = card.id;
       }
     } else if (ids.length > 1) {
@@ -524,12 +554,19 @@ export function StudyCardListManager({
           .split(",")
           .map((t) => t.trim())
           .filter(Boolean);
+        const richPatch = buildRichFieldsPatch(editRichFields, {
+          initialBack: targetCard.back,
+          initialDefinition: targetCard.definition,
+          nextBack: editBack,
+          companionBaseUrl: companionCfg?.baseUrl ?? null,
+        });
 
         if (companionCfg) {
           const res = await patchLocalCompanionCard(companionCfg, targetCard.id, {
             front: editFront,
             back: editBack,
             tags: parsedTags,
+            ...richPatch,
           });
           if (res.error) {
             toast.error(res.error);
@@ -545,7 +582,7 @@ export function StudyCardListManager({
         const res = await patchPersonalSlotCardAction({
           slotId: targetCard.sourceSlotId as CustomStorageSlotId,
           cardId: targetCard.id,
-          patch: { front: editFront, back: editBack, tags: parsedTags },
+          patch: { front: editFront, back: editBack, tags: parsedTags, ...richPatch },
         });
         if (res.error) {
           toast.error(res.error);
@@ -562,8 +599,19 @@ export function StudyCardListManager({
         addTags?: string[];
         removeTags?: string[];
         isFlagged?: boolean;
+        sentence?: string | null;
+        reading?: string | null;
+        definition?: string | null;
+        audio_url?: string | null;
+        image_url?: string | null;
+        video_clip_url?: string | null;
       } = {};
       if (ids.length === 1) {
+        const richPatch = buildRichFieldsPatch(editRichFields, {
+          initialBack: targetCard?.back ?? "",
+          initialDefinition: targetCard?.definition,
+          nextBack: editBack,
+        });
         updates = {
           front: editFront,
           back: editBack,
@@ -571,6 +619,7 @@ export function StudyCardListManager({
             .split(",")
             .map((t) => t.trim())
             .filter(Boolean),
+          ...richPatch,
         };
       } else {
         updates = {
@@ -918,16 +967,20 @@ export function StudyCardListManager({
           setEditingCard(null);
         }
       }}>
-        <DialogContent onInteractOutside={(e) => e.preventDefault()} className="max-h-[90vh] overflow-y-auto md:max-w-2xl w-full flex flex-col scrollbar-thin">
+        <DialogContent
+          onInteractOutside={(e) => e.preventDefault()}
+          className="max-h-[85vh] overflow-hidden md:max-w-2xl w-full flex flex-col"
+        >
           <DialogHeader className="shrink-0">
             <DialogTitle>
               {editingCard ? "Edit Card" : "Bulk Edit Cards"}
             </DialogTitle>
             <DialogDescription>
-              {editingCard ? "Modify the content and tags of this card." : `Apply tag and flag modifications to ${selectedIds.size} selected cards.`}
+              {editingCard ? "Modify the content, tags, and immersion media of this card." : `Apply tag and flag modifications to ${selectedIds.size} selected cards.`}
             </DialogDescription>
           </DialogHeader>
 
+          <div className="flex-1 overflow-y-auto pr-1 scrollbar-thin">
           {editingCard ? (
             // Single Edit fields
             <div className="space-y-4 py-2">
@@ -982,6 +1035,17 @@ export function StudyCardListManager({
                   placeholder="tag1, tag2..."
                 />
               </div>
+              <CardRichFieldsEditor
+                cardKey={editingCard.id}
+                value={editRichFields}
+                onChange={setEditRichFields}
+                companionConfig={
+                  editingCard.sourceSlotId && editingCard.sourceSlotId !== "default-supabase"
+                    ? companionConfigs.find((c) => c.slotId === editingCard.sourceSlotId) ?? null
+                    : null
+                }
+                disabled={isMutating}
+              />
             </div>
           ) : (
             // Bulk Edit fields
@@ -1019,8 +1083,9 @@ export function StudyCardListManager({
               </div>
             </div>
           )}
+          </div>
 
-          <DialogFooter className="shrink-0 pt-2">
+          <DialogFooter className="shrink-0 border-t border-border/60 pt-3">
             <Button variant="outline" onClick={() => setEditOpen(false)} disabled={isMutating}>
               Cancel
             </Button>

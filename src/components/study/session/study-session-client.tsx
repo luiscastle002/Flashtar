@@ -7,6 +7,7 @@ import { ArrowLeft, BookOpen, MoreVertical, Edit, Pause, Trash2, Loader2 } from 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Editor } from "@tiptap/react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,11 +29,19 @@ import {
   fetchLocalCompanionDeckCards,
   isCardDueNow,
   patchLocalCompanionCard,
+  uploadLocalCompanionMedia,
 } from "@/lib/storage/providers/local-companion";
 import {
   pickAudioFileFromDevice,
   uploadMediaFileToActiveSlot,
 } from "@/lib/storage/upload-media-client";
+import {
+  CardRichFieldsEditor,
+  EMPTY_RICH_FIELDS,
+  buildRichFieldsPatch,
+  cardToRichFieldsValue,
+  type CardRichFieldsValue,
+} from "@/components/study/card-rich-fields-editor";
 import { confidenceToRating, scheduleCard } from "@/lib/scheduling/sm2";
 import { RichTextEditor } from "@/components/flashcards/rich-text-editor";
 import { toast } from "sonner";
@@ -103,7 +112,20 @@ interface SessionState {
 type SessionAction =
   | { type: "SET_FLIPPED"; isFlipped: boolean }
   | { type: "SET_SUBMITTING"; isSubmitting: boolean }
-  | { type: "EDIT_CARD"; cardId: string; front: string; back: string; audios?: CardAudio[] }
+  | {
+      type: "EDIT_CARD";
+      cardId: string;
+      front: string;
+      back: string;
+      tags?: string[];
+      sentence?: string | null;
+      reading?: string | null;
+      definition?: string | null;
+      audio_url?: string | null;
+      image_url?: string | null;
+      video_clip_url?: string | null;
+      audios?: CardAudio[];
+    }
   | { type: "REMOVE_CARD"; cardId: string }
   | { type: "APPEND_CARDS"; cards: StudyCard[] }
   | { type: "MERGE_EXTERNAL_CARDS"; cards: StudyCard[] }
@@ -120,7 +142,22 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
       return {
         ...state,
         cards: state.cards.map((c) =>
-          c.id === action.cardId ? { ...c, front: action.front, back: action.back, audios: action.audios ?? c.audios } : c
+          c.id === action.cardId
+            ? {
+                ...c,
+                front: action.front,
+                back: action.back,
+                tags: action.tags ?? c.tags,
+                sentence: action.sentence !== undefined ? action.sentence : c.sentence,
+                reading: action.reading !== undefined ? action.reading : c.reading,
+                definition: action.definition !== undefined ? action.definition : c.definition,
+                audio_url: action.audio_url !== undefined ? action.audio_url : c.audio_url,
+                image_url: action.image_url !== undefined ? action.image_url : c.image_url,
+                video_clip_url:
+                  action.video_clip_url !== undefined ? action.video_clip_url : c.video_clip_url,
+                audios: action.audios ?? c.audios,
+              }
+            : c
         ),
       };
     case "REMOVE_CARD": {
@@ -269,6 +306,10 @@ export function StudySessionClient({
   const [editOpen, setEditOpen] = useState(false);
   const [editFront, setEditFront] = useState("");
   const [editBack, setEditBack] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editRichFields, setEditRichFields] = useState<CardRichFieldsValue>({
+    ...EMPTY_RICH_FIELDS,
+  });
   const [confirmSuspendOpen, setConfirmSuspendOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [isActionPending, setIsActionPending] = useState(false);
@@ -301,14 +342,28 @@ export function StudySessionClient({
       const file = await pickAudioFileFromDevice();
       if (!file) return;
 
-      const uploadRes = await uploadMediaFileToActiveSlot(file);
-      if (uploadRes.error || !uploadRes.url) {
-        toast.error(uploadRes.error ?? "Failed to upload audio.");
-        return;
+      const companionCfg = getCompanionForCard(currentCard);
+      let uploadedUrl: string | undefined;
+
+      if (companionCfg) {
+        const localRes = await uploadLocalCompanionMedia(companionCfg, file, file.name);
+        if (localRes.error || !localRes.url) {
+          toast.error(localRes.error ?? "Failed to upload audio.");
+          return;
+        }
+        uploadedUrl = localRes.url;
+      } else {
+        const uploadRes = await uploadMediaFileToActiveSlot(file);
+        if (uploadRes.error || !uploadRes.url) {
+          toast.error(uploadRes.error ?? "Failed to upload audio.");
+          return;
+        }
+        uploadedUrl = uploadRes.url;
       }
 
       if (!currentCard.source_flashcard_id) {
-        toast.info("Audio uploaded. Save your card to keep the media URL.");
+        setEditRichFields((prev) => ({ ...prev, audio_url: uploadedUrl! }));
+        toast.success("Audio uploaded and attached to card audio field.");
         return;
       }
 
@@ -316,7 +371,7 @@ export function StudySessionClient({
       const res = await registerCardAudioUrlAction({
         flashcardId: currentCard.source_flashcard_id,
         side,
-        audioUrl: uploadRes.url,
+        audioUrl: uploadedUrl,
         audioHash,
         filename: file.name,
         fileSize: file.size,
@@ -356,6 +411,8 @@ export function StudySessionClient({
     if (currentCard) {
       setEditFront(currentCard.front);
       setEditBack(currentCard.back);
+      setEditTags(currentCard.tags?.join(", ") ?? "");
+      setEditRichFields(cardToRichFieldsValue(currentCard));
     }
   }, [currentCard, editOpen]);
 
@@ -520,10 +577,23 @@ export function StudySessionClient({
     setIsActionPending(true);
     try {
       const companionCfg = getCompanionForCard(currentCard);
+      const parsedTags = editTags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const richPatch = buildRichFieldsPatch(editRichFields, {
+        initialBack: currentCard.back,
+        initialDefinition: currentCard.definition,
+        nextBack: editBack,
+        companionBaseUrl: companionCfg?.baseUrl ?? null,
+      });
+
       if (companionCfg) {
         const res = await patchLocalCompanionCard(companionCfg, currentCard.id, {
           front: editFront,
           back: editBack,
+          tags: parsedTags,
+          ...richPatch,
         });
         if (res.error) {
           toast.error(res.error);
@@ -531,8 +601,15 @@ export function StudySessionClient({
           dispatch({
             type: "EDIT_CARD",
             cardId: currentCard.id,
-            front: editFront,
-            back: editBack,
+            front: res.card?.front ?? editFront,
+            back: res.card?.back ?? editBack,
+            tags: res.card?.tags ?? parsedTags,
+            sentence: res.card?.sentence ?? richPatch.sentence,
+            reading: res.card?.reading ?? richPatch.reading,
+            definition: res.card?.definition ?? richPatch.definition,
+            audio_url: res.card?.audio_url ?? richPatch.audio_url,
+            image_url: res.card?.image_url ?? richPatch.image_url,
+            video_clip_url: res.card?.video_clip_url ?? richPatch.video_clip_url,
           });
           toast.success("Card updated successfully.");
           setEditOpen(false);
@@ -544,7 +621,7 @@ export function StudySessionClient({
         const res = await patchPersonalSlotCardAction({
           slotId: currentCard.sourceSlotId as CustomStorageSlotId,
           cardId: currentCard.id,
-          patch: { front: editFront, back: editBack },
+          patch: { front: editFront, back: editBack, tags: parsedTags, ...richPatch },
         });
         if (res.error) {
           toast.error(res.error);
@@ -554,6 +631,8 @@ export function StudySessionClient({
             cardId: currentCard.id,
             front: editFront,
             back: editBack,
+            tags: parsedTags,
+            ...richPatch,
           });
           toast.success("Card updated successfully.");
           setEditOpen(false);
@@ -564,6 +643,8 @@ export function StudySessionClient({
       const res = await updateStudyCard(currentCard.id, {
         front: editFront,
         back: editBack,
+        tags: parsedTags,
+        ...richPatch,
       }, deletedAudioIds);
       if ("error" in res && res.error) {
         toast.error(res.error);
@@ -573,6 +654,8 @@ export function StudySessionClient({
           cardId: currentCard.id,
           front: editFront,
           back: editBack,
+          tags: parsedTags,
+          ...richPatch,
           audios: res.data?.audios,
         });
         toast.success("Card updated successfully.");
@@ -870,55 +953,79 @@ export function StudySessionClient({
 
       {/* Edit Flashcard Dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent onInteractOutside={(e) => e.preventDefault()} className="max-h-[90vh] overflow-y-auto md:max-w-2xl w-full flex flex-col scrollbar-thin">
+        <DialogContent
+          onInteractOutside={(e) => e.preventDefault()}
+          className="max-h-[85vh] overflow-hidden md:max-w-2xl w-full flex flex-col"
+        >
           <DialogHeader className="shrink-0">
             <DialogTitle>Edit Flashcard</DialogTitle>
+            <DialogDescription>
+              Modify the content, tags, and immersion media of this card.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="front">Front text</Label>
-              <RichTextEditor
-                content={editFront}
-                onChange={setEditFront}
-                placeholder="Front content..."
-                audios={currentCard?.audios}
-                onAudioClick={(editor) => handleAudioPick("front", editor)}
-                onMoveSide={(audioId, deleteNode) => {
-                  deleteNode();
-                  if (backEditorRef.current) {
-                    backEditorRef.current.chain().focus().insertContentAt(backEditorRef.current.state.doc.content.size, {
-                      type: "audio",
-                      attrs: { audioId }
-                    }).run();
-                  }
-                }}
-                onDelete={handleDeleteAudio}
-                editorRef={frontEditorRef}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="back">Back text</Label>
-              <RichTextEditor
-                content={editBack}
-                onChange={setEditBack}
-                placeholder="Back content..."
-                audios={currentCard?.audios}
-                onAudioClick={(editor) => handleAudioPick("back", editor)}
-                onMoveSide={(audioId, deleteNode) => {
-                  deleteNode();
-                  if (frontEditorRef.current) {
-                    frontEditorRef.current.chain().focus().insertContentAt(frontEditorRef.current.state.doc.content.size, {
-                      type: "audio",
-                      attrs: { audioId }
-                    }).run();
-                  }
-                }}
-                onDelete={handleDeleteAudio}
-                editorRef={backEditorRef}
+          <div className="flex-1 overflow-y-auto pr-1 scrollbar-thin">
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="front">Front text</Label>
+                <RichTextEditor
+                  content={editFront}
+                  onChange={setEditFront}
+                  placeholder="Front content..."
+                  audios={currentCard?.audios}
+                  onAudioClick={(editor) => handleAudioPick("front", editor)}
+                  onMoveSide={(audioId, deleteNode) => {
+                    deleteNode();
+                    if (backEditorRef.current) {
+                      backEditorRef.current.chain().focus().insertContentAt(backEditorRef.current.state.doc.content.size, {
+                        type: "audio",
+                        attrs: { audioId }
+                      }).run();
+                    }
+                  }}
+                  onDelete={handleDeleteAudio}
+                  editorRef={frontEditorRef}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="back">Back text</Label>
+                <RichTextEditor
+                  content={editBack}
+                  onChange={setEditBack}
+                  placeholder="Back content..."
+                  audios={currentCard?.audios}
+                  onAudioClick={(editor) => handleAudioPick("back", editor)}
+                  onMoveSide={(audioId, deleteNode) => {
+                    deleteNode();
+                    if (frontEditorRef.current) {
+                      frontEditorRef.current.chain().focus().insertContentAt(frontEditorRef.current.state.doc.content.size, {
+                        type: "audio",
+                        attrs: { audioId }
+                      }).run();
+                    }
+                  }}
+                  onDelete={handleDeleteAudio}
+                  editorRef={backEditorRef}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="session-edit-tags">Tags (comma-separated)</Label>
+                <Input
+                  id="session-edit-tags"
+                  value={editTags}
+                  onChange={(e) => setEditTags(e.target.value)}
+                  placeholder="tag1, tag2..."
+                />
+              </div>
+              <CardRichFieldsEditor
+                cardKey={currentCard.id}
+                value={editRichFields}
+                onChange={setEditRichFields}
+                companionConfig={getCompanionForCard(currentCard)}
+                disabled={isActionPending}
               />
             </div>
           </div>
-          <DialogFooter className="shrink-0 pt-2">
+          <DialogFooter className="shrink-0 border-t border-border/60 pt-3">
             <Button variant="outline" onClick={() => setEditOpen(false)} disabled={isActionPending}>
               Cancel
             </Button>

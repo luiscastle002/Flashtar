@@ -947,6 +947,12 @@ export async function bulkUpdateStudyCards(
     addTags?: string[];
     removeTags?: string[];
     isFlagged?: boolean;
+    sentence?: string | null;
+    reading?: string | null;
+    definition?: string | null;
+    audio_url?: string | null;
+    image_url?: string | null;
+    video_clip_url?: string | null;
   },
   deletedAudioIds?: string[]
 ) {
@@ -957,7 +963,7 @@ export async function bulkUpdateStudyCards(
   const supabase = await createClient();
 
   if (ids.length === 1) {
-    // Single card edit: allows front, back, and direct tags overwrite
+    // Single card edit: allows front, back, rich-media fields, and direct tags overwrite
     const cardId = ids[0];
 
     // Fetch card to get source_flashcard_id and current content
@@ -974,6 +980,12 @@ export async function bulkUpdateStudyCards(
       back?: string;
       tags?: string[];
       is_flagged?: boolean;
+      sentence?: string | null;
+      reading?: string | null;
+      definition?: string | null;
+      audio_url?: string | null;
+      image_url?: string | null;
+      video_clip_url?: string | null;
     } = {};
     if (updates.front !== undefined) up.front = updates.front.trim();
     if (updates.back !== undefined) up.back = updates.back.trim();
@@ -981,6 +993,12 @@ export async function bulkUpdateStudyCards(
     if (updates.addTags !== undefined) {
       up.tags = updates.addTags; // Overwrite tags direct
     }
+    if (updates.sentence !== undefined) up.sentence = updates.sentence;
+    if (updates.reading !== undefined) up.reading = updates.reading;
+    if (updates.definition !== undefined) up.definition = updates.definition;
+    if (updates.audio_url !== undefined) up.audio_url = updates.audio_url;
+    if (updates.image_url !== undefined) up.image_url = updates.image_url;
+    if (updates.video_clip_url !== undefined) up.video_clip_url = updates.video_clip_url;
 
     const { error } = await supabase
       .from("study_cards")
@@ -996,10 +1014,18 @@ export async function bulkUpdateStudyCards(
       const front = up.front !== undefined ? up.front : currentCard.front;
       const back = up.back !== undefined ? up.back : currentCard.back;
 
+      const masterUp: Record<string, unknown> = { front, back };
+      if (updates.sentence !== undefined) masterUp.sentence = updates.sentence;
+      if (updates.reading !== undefined) masterUp.reading = updates.reading;
+      if (updates.definition !== undefined) masterUp.definition = updates.definition;
+      if (updates.audio_url !== undefined) masterUp.audio_url = updates.audio_url;
+      if (updates.image_url !== undefined) masterUp.image_url = updates.image_url;
+      if (updates.video_clip_url !== undefined) masterUp.video_clip_url = updates.video_clip_url;
+
       // Update master flashcard
       await supabase
         .from("flashcards")
-        .update({ front, back })
+        .update(masterUp)
         .eq("id", currentCard.source_flashcard_id);
 
       await cleanOrphanedCardAudios(supabase, currentCard.source_flashcard_id, front, back, deletedAudioIds);
@@ -1067,7 +1093,18 @@ export async function bulkUpdateStudyCards(
 
 export async function updateStudyCard(
   cardId: string,
-  updates: { front?: string; back?: string; tags?: string[]; is_flagged?: boolean },
+  updates: {
+    front?: string;
+    back?: string;
+    tags?: string[];
+    is_flagged?: boolean;
+    sentence?: string | null;
+    reading?: string | null;
+    definition?: string | null;
+    audio_url?: string | null;
+    image_url?: string | null;
+    video_clip_url?: string | null;
+  },
   deletedAudioIds?: string[]
 ) {
   const user = await getCurrentUser();
@@ -1104,10 +1141,18 @@ export async function updateStudyCard(
     const front = updates.front !== undefined ? updates.front : currentCard.front;
     const back = updates.back !== undefined ? updates.back : currentCard.back;
 
+    const masterUp: Record<string, unknown> = { front, back };
+    if (updates.sentence !== undefined) masterUp.sentence = updates.sentence;
+    if (updates.reading !== undefined) masterUp.reading = updates.reading;
+    if (updates.definition !== undefined) masterUp.definition = updates.definition;
+    if (updates.audio_url !== undefined) masterUp.audio_url = updates.audio_url;
+    if (updates.image_url !== undefined) masterUp.image_url = updates.image_url;
+    if (updates.video_clip_url !== undefined) masterUp.video_clip_url = updates.video_clip_url;
+
     // Update master flashcard
     await supabase
       .from("flashcards")
-      .update({ front, back })
+      .update(masterUp)
       .eq("id", currentCard.source_flashcard_id);
 
     // Run cheerio-based diffing / pruning on the master flashcard ID

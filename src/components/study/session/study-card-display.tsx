@@ -333,6 +333,18 @@ export function StudyCardDisplay({
 
   const sanitizedSentence = sanitizeSentenceHtml(card.sentence);
 
+  const normalizeCompareText = (str: string | null | undefined) =>
+    (str ?? "")
+      .replace(/<[^>]*>/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const normalizedBack = normalizeCompareText(card.back);
+  const normalizedDef = normalizeCompareText(card.definition);
+  const showDistinctDefinition =
+    Boolean(card.definition?.trim()) && normalizedDef !== normalizedBack;
+
   return (
     <div className="relative flex-1 flex flex-col min-h-[340px]">
       {/* Card container with 3D flip */}
@@ -467,8 +479,8 @@ export function StudyCardDisplay({
                       </div>
                     )}
 
-                    {/* Optional Definition */}
-                    {card.definition && (
+                    {/* Optional Definition (suppressed if identical to Back text) */}
+                    {showDistinctDefinition && card.definition && (
                       <div className="text-sm md:text-base text-zinc-300 leading-relaxed max-w-prose mx-auto rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-left whitespace-pre-wrap">
                         {card.definition}
                       </div>

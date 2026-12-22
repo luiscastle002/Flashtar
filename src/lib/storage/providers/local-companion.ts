@@ -68,6 +68,30 @@ export function resolveCompanionMediaUrl(
   }
 }
 
+/**
+ * Strips `?token=...` from a same-origin Local Companion media URL before persisting
+ * back via PATCH /cards/{card_id}, so bearer tokens are never baked into SQLite rows.
+ */
+export function stripCompanionToken(
+  rawUrl: string | null | undefined,
+  baseUrl: string
+): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  const trimmed = rawUrl.trim();
+  const normalizedBase = normalizeBaseUrl(baseUrl);
+
+  try {
+    const parsed = new URL(trimmed);
+    const baseParsed = new URL(normalizedBase);
+    if (parsed.origin === baseParsed.origin && parsed.searchParams.has("token")) {
+      parsed.searchParams.delete("token");
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
 function createTimeoutSignal(timeoutMs: number): AbortSignal {
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
     return AbortSignal.timeout(timeoutMs);
