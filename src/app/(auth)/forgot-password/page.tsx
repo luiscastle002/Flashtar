@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { resetPassword } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,7 @@ export default function ForgotPasswordPage() {
       <FramedCard corners="all" className="w-full max-w-md">
         <CardHeader className="text-center">
           <Link href="/" className="inline-flex items-center justify-center gap-2 font-bold text-xl mb-2">
-            <Sparkles className="h-6 w-6 text-primary" />
+            <FlashtarLogo className="h-7 w-7" />
             Flashtar
           </Link>
           <CardTitle>Reset password</CardTitle>

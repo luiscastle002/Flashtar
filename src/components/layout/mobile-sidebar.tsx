@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles } from "lucide-react";
+import { Menu } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "./sidebar-provider";
@@ -45,7 +46,7 @@ export function MobileSidebar({ profile, dueCount }: MobileSidebarProps) {
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center gap-2 font-display uppercase tracking-widest font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
               >
-                <Sparkles className="h-5 w-5 text-primary" />
+                <FlashtarLogo className="h-6 w-6" />
                 Flashtar
               </Link>
             </SheetTitle>

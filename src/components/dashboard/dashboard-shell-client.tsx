@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { SpaceBackground } from "@/components/shared/space-background";
 import { BlackHoleCompanion } from "@/components/shared/black-hole-companion";
@@ -106,7 +106,7 @@ function DashboardShellInner({
             
             <div className="md:hidden">
               <Link href="/info" title="About Flashtar" className="flex items-center gap-2 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
-                <Sparkles className="h-5 w-5 text-primary" />
+                <FlashtarLogo className="h-6 w-6" />
                 Flashtar
               </Link>
             </div>

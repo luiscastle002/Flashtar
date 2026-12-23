@@ -20,8 +20,9 @@ export const metadata: Metadata = {
   description:
     "Generate complete, high-quality flashcard decks with AI. Create, edit, and study in seconds.",
   icons: {
-    icon: "/flashtar.icon.png",
-    apple: "/flashtar.icon.png",
+    icon: "/flashtar.icon.png?v=3",
+    shortcut: "/flashtar.icon.png?v=3",
+    apple: "/flashtar.icon.png?v=3",
   },
 };
 

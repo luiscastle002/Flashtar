@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function TermsPage() {
       <header className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2 font-bold text-xl">
-            <Sparkles className="h-6 w-6 text-primary" />
+            <FlashtarLogo className="h-7 w-7" />
             Flashtar
           </Link>
           <ThemeToggle />
@@ -186,7 +186,7 @@ export default function TermsPage() {
               href="/"
               className="flex items-center gap-2 font-bold text-foreground"
             >
-              <Sparkles className="h-4 w-4 text-primary" />
+              <FlashtarLogo className="h-5 w-5" />
               Flashtar
             </Link>
             <div className="flex gap-4">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./sidebar-provider";
 import { SidebarContent } from "./sidebar-content";
@@ -38,7 +38,7 @@ export function AppSidebar({
           title="About Flashtar"
           className="flex items-center gap-2 font-display uppercase tracking-widest font-semibold select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
         >
-          <Sparkles className="h-5 w-5 text-primary shrink-0" />
+          <FlashtarLogo className="h-7 w-7 shrink-0" />
           {!isCollapsed && (
             <span className="animate-in fade-in duration-300">Flashtar</span>
           )}

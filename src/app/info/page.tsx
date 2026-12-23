@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Sparkles, ArrowRight, Zap, Edit3, Download, Brain, Shield, Clock } from "lucide-react";
+import { ArrowRight, Zap, Edit3, Download, Brain, Shield, Clock } from "lucide-react";
+import { FlashtarLogo } from "@/components/shared/flashtar-logo";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FramedCard } from "@/components/ui/framed";
@@ -109,7 +110,7 @@ export default async function InfoPage() {
       <header className="relative z-10 sticky top-0 z-50 border-b bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-semibold select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
-            <Sparkles className="h-6 w-6 text-primary" />
+            <FlashtarLogo className="h-7 w-7" />
             Flashtar
           </Link>
           <nav className="hidden md:flex items-center gap-6 text-sm">
@@ -142,7 +143,7 @@ export default async function InfoPage() {
         <section className="container mx-auto px-4 py-24 md:py-32 text-center">
           <div className="mx-auto max-w-3xl space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-              <Sparkles className="h-4 w-4 text-primary" />
+              <FlashtarLogo className="h-4 w-4" />
               Modern Spaced Repetition
             </div>
             <h1 className="text-4xl md:text-6xl font-semibold font-display tracking-tight leading-tight">
@@ -256,7 +257,7 @@ export default async function InfoPage() {
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex items-center gap-2 font-display text-xl font-semibold">
-              <Sparkles className="h-5 w-5 text-primary" />
+              <FlashtarLogo className="h-6 w-6" />
               Flashtar
             </div>
             <div className="flex flex-col sm:flex-row items-center gap-4 text-sm text-muted-foreground">
