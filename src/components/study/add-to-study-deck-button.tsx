@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Plus, Check, Loader2, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +31,12 @@ interface AddToStudyDeckButtonProps {
 }
 
 export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToStudyDeckButtonProps) {
+  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [studyDecks, setStudyDecks] = useState<StudyDeck[]>([]);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
@@ -163,13 +168,21 @@ export function AddToStudyDeckButton({ generatedDeckId, flashcardCount }: AddToS
     });
   }
 
+  const triggerNode = (
+    <Button variant="outline" size="sm" disabled={flashcardCount === 0}>
+      <BookOpen className="mr-2 h-4 w-4" />
+      Add to Study Deck
+    </Button>
+  );
+
+  if (!mounted) {
+    return triggerNode;
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={flashcardCount === 0}>
-          <BookOpen className="mr-2 h-4 w-4" />
-          Add to Study Deck
-        </Button>
+        {triggerNode}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

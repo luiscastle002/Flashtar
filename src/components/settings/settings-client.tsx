@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { CreditCard, User, Key, Mail, Loader2, RefreshCw, Settings } from "lucide-react";
+import { User, Key, Mail, Loader2, Settings } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,33 +20,11 @@ import { updateProfileAvatar, resetToGoogleAvatar, getGoogleAvatar } from "@/act
 import { formatError } from "@/lib/errors";
 import { StorageSlotsSection } from "@/components/settings/storage-slots-section";
 
-const AUDIO_ACTION_LABELS: Record<string, string> = {
-  monthly_grant: "Monthly Credit Grant",
-  tts_generation: "Text-to-Speech Generation",
-  rollback_failed_upload: "Failed Upload Rollback",
-  manual_deduction: "Manual Deduction",
-  unknown: "Action",
-};
-
-
 interface SettingsClientProps {
   profile: Profile | null;
   activeStorageSlot: StorageSlotId;
   storageSlots: StorageSlotPublicInfo[];
   companionConfigs: LocalCompanionClientConfig[];
-  audioUsage: {
-    monthly_limit: number;
-    used_this_month: number;
-    period_start: string;
-    period_end: string;
-  } | null;
-  audioHistory: Array<{
-    id: string;
-    characters_consumed: number;
-    action_type: string;
-    created_at: string;
-    source_details?: unknown;
-  }>;
   isGuest?: boolean;
 }
 
@@ -55,37 +33,8 @@ export function SettingsClient({
   activeStorageSlot,
   storageSlots,
   companionConfigs,
-  audioUsage,
-  audioHistory,
   isGuest = false
 }: SettingsClientProps) {
-  const formatDate = (dateStr: string) => {
-    try {
-      return new Intl.DateTimeFormat("en", {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-      }).format(new Date(dateStr));
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const formatDateTime = (dateStr: string) => {
-    try {
-      return new Intl.DateTimeFormat("en", {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-      }).format(new Date(dateStr));
-    } catch {
-      return dateStr;
-    }
-  };
-
   const [isEmailUser, setIsEmailUser] = useState(false);
   const [checkingUser, setCheckingUser] = useState(true);
   const [newEmail, setNewEmail] = useState("");
@@ -430,91 +379,6 @@ export function SettingsClient({
           companionConfigs={companionConfigs}
           isGuest={isGuest}
         />
-
-        {/* Audio Usage & Credits Card */}
-        <FramedCard className="overflow-hidden">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl font-display">
-              <CreditCard className="h-5 w-5 text-primary" />
-              Audio Character Credits
-            </CardTitle>
-            <CardDescription className="text-sm">
-              Generating text-to-speech audio consumes character credits. Your credits reset monthly based on your subscription.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {audioUsage ? (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex justify-between items-end text-sm">
-                    <span className="font-medium text-muted-foreground">
-                      {`${audioUsage.used_this_month.toLocaleString("en")} / ${audioUsage.monthly_limit.toLocaleString("en")} characters used this month`}
-                    </span>
-                    <span className="text-xs font-semibold text-foreground">
-                      {Math.max(0, 100 - Math.round((audioUsage.used_this_month / audioUsage.monthly_limit) * 100))}% remaining
-                    </span>
-                  </div>
-                  <div className="w-full h-3 rounded-full bg-muted overflow-hidden border border-border/50">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        audioUsage.used_this_month >= audioUsage.monthly_limit 
-                          ? "bg-destructive" 
-                          : audioUsage.used_this_month / audioUsage.monthly_limit > 0.8 
-                            ? "bg-yellow-500" 
-                            : "bg-gradient-to-r from-zinc-400 to-zinc-200 dark:from-zinc-400 dark:to-white"
-                      }`}
-                      style={{ width: `${Math.min(100, Math.max(0, (audioUsage.used_this_month / audioUsage.monthly_limit) * 100))}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {`Next reset on ${formatDate(audioUsage.period_end)}`}
-                  </p>
-                </div>
-
-                {/* Credit Usage History Logs */}
-                <div className="space-y-3 pt-2">
-                  <h4 className="text-sm font-semibold flex items-center gap-1.5">
-                    <RefreshCw className="h-4 w-4 text-muted-foreground" />
-                    Audio Generation Log
-                  </h4>
-                  {audioHistory.length > 0 ? (
-                    <div className="border border-border rounded-xl divide-y divide-border overflow-hidden bg-muted/10 max-h-[220px] overflow-y-auto custom-scrollbar">
-                      {audioHistory.map((item) => (
-                        <div key={item.id} className="flex justify-between items-center p-3 text-xs hover:bg-muted/30 transition-all duration-200">
-                          <div className="space-y-1 text-left">
-                            <p className="font-medium">
-                              {AUDIO_ACTION_LABELS[item.action_type] ?? item.action_type}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground">
-                              {formatDateTime(item.created_at)}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <span className={`font-mono font-semibold ${
-                              item.characters_consumed > 0 
-                                ? "text-amber-500 dark:text-amber-400" 
-                                : item.characters_consumed < 0 
-                                  ? "text-green-500 dark:text-green-400"
-                                  : "text-muted-foreground"
-                            }`}>
-                              {item.characters_consumed > 0 ? `-${item.characters_consumed}` : item.characters_consumed < 0 ? `+${Math.abs(item.characters_consumed)}` : "0"} {Math.abs(item.characters_consumed) === 1 ? "character" : "characters"}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic text-center py-4 bg-muted/20 border border-dashed border-border rounded-xl">
-                      No recent generation logs.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground animate-pulse">Loading usage credits...</p>
-            )}
-          </CardContent>
-        </FramedCard>
 
         <FramedCard>
           <CardHeader>

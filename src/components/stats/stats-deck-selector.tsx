@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { BarChart3 } from "lucide-react";
@@ -30,6 +31,11 @@ interface StatsDeckSelectorProps {
 
 export function StatsDeckSelector({ decks, selectedDeckId }: StatsDeckSelectorProps) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleChange = (value: string) => {
     if (value === "global") {
@@ -58,6 +64,19 @@ export function StatsDeckSelector({ decks, selectedDeckId }: StatsDeckSelectorPr
     }
     return <span className="text-base shrink-0">{deck.emoji || "📚"}</span>;
   };
+
+  if (!mounted) {
+    return (
+      <div className="w-full sm:max-w-xs">
+        <div className="flex items-center gap-2 w-full h-10 rounded-md border border-muted/30 bg-background/50 px-3 text-sm text-foreground">
+          {renderIcon(selectedDeck)}
+          <span className="truncate">
+            {selectedDeck ? selectedDeck.name : "All Decks"}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full sm:max-w-xs">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,12 @@ interface CreateStudyDeckButtonProps {
 
 export function CreateStudyDeckButton({ className, trigger }: CreateStudyDeckButtonProps) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [pending, startTransition] = useTransition();
 
   const [name, setName] = useState("");
@@ -155,6 +160,17 @@ export function CreateStudyDeckButton({ className, trigger }: CreateStudyDeckBut
     });
   }
 
+  const triggerNode = trigger ?? (
+    <Button className={className}>
+      <Plus className="h-4 w-4 mr-1.5" />
+      New Deck
+    </Button>
+  );
+
+  if (!mounted) {
+    return <>{triggerNode}</>;
+  }
+
   return (
     <Dialog open={open} onOpenChange={(val) => {
       setOpen(val);
@@ -166,12 +182,7 @@ export function CreateStudyDeckButton({ className, trigger }: CreateStudyDeckBut
       }
     }}>
       <DialogTrigger asChild>
-        {trigger ?? (
-          <Button className={className}>
-            <Plus className="h-4 w-4 mr-1.5" />
-            New Deck
-          </Button>
-        )}
+        {triggerNode}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { parseHtmlContent } from "@/lib/media/html-parser";
 import { resolveAudioUrl } from "@/lib/media/audio-resolver";
 import { sanitizeSentenceHtml } from "@/lib/storage/sanitize-sentence";
+import { hasRubyFurigana, parseFuriganaToHtml } from "@/lib/language/furigana";
 import { extractSideVisualMedia } from "@/lib/media/extract-visual-media";
 import { VisualMediaCarousel } from "@/components/study/session/visual-media-carousel";
 
@@ -402,7 +403,9 @@ export function StudyCardDisplay({
   const frontExtracted = useMemo(() => extractSideVisualMedia(card, "front"), [card]);
   const backExtracted = useMemo(() => extractSideVisualMedia(card, "back"), [card]);
 
-  const sanitizedSentence = sanitizeSentenceHtml(card.sentence);
+  const sanitizedSentence = sanitizeSentenceHtml(parseFuriganaToHtml(card.sentence));
+  const sanitizedReading = sanitizeSentenceHtml(parseFuriganaToHtml(card.reading));
+  const readingHasRuby = hasRubyFurigana(sanitizedReading);
 
   const normalizeCompareText = (str: string | null | undefined) =>
     (str ?? "")
@@ -499,7 +502,7 @@ export function StudyCardDisplay({
                   {sanitizedSentence && (
                     <div
                       className={cn(
-                        "text-muted-foreground max-w-2xl mx-auto px-2 select-text",
+                        "text-muted-foreground max-w-2xl mx-auto px-2 select-text [&_rt]:text-[0.52em] [&_rt]:font-normal [&_rt]:text-zinc-400 [&_rt]:select-none",
                         getSentenceFontClass(sentenceCharLen)
                       )}
                       dangerouslySetInnerHTML={{ __html: sanitizedSentence }}
@@ -510,10 +513,16 @@ export function StudyCardDisplay({
               ) : (
                 <>
                   {/* Back Content */}
-                  {card.reading && (
-                    <p className="text-sm sm:text-base font-medium text-zinc-400 tracking-wide select-text">
-                      {card.reading}
-                    </p>
+                  {sanitizedReading && (
+                    <div
+                      className={cn(
+                        "tracking-wide select-text",
+                        readingHasRuby
+                          ? "text-2xl sm:text-3xl font-medium text-zinc-100 leading-[2.1] [&_rt]:text-[0.48em] [&_rt]:font-normal [&_rt]:text-zinc-400 [&_rt]:tracking-normal [&_rt]:select-none"
+                          : "text-sm sm:text-base font-medium text-zinc-400"
+                      )}
+                      dangerouslySetInnerHTML={{ __html: sanitizedReading }}
+                    />
                   )}
 
                   {backExtracted.cleanedHtml && (
@@ -536,7 +545,7 @@ export function StudyCardDisplay({
                   {sanitizedSentence && (
                     <div
                       className={cn(
-                        "text-muted-foreground max-w-2xl mx-auto select-text",
+                        "text-muted-foreground max-w-2xl mx-auto select-text [&_rt]:text-[0.52em] [&_rt]:font-normal [&_rt]:text-zinc-400 [&_rt]:select-none",
                         getSentenceFontClass(sentenceCharLen)
                       )}
                       dangerouslySetInnerHTML={{ __html: sanitizedSentence }}

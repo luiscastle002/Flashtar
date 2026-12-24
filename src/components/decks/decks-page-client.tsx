@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Copy, Trash2, Layers } from "lucide-react";
@@ -38,7 +38,12 @@ interface DecksPageClientProps {
 
 export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksPageClientProps) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [decks, setDecks] = useState(initialDecks);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -123,6 +128,12 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
                 aria-label="New Deck"
                 onClick={() => router.push("/login")}
               />
+            ) : !mounted ? (
+              <FramedActionButton
+                line1="New"
+                line2="Deck"
+                aria-label="New Deck"
+              />
             ) : (
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogTrigger asChild>
@@ -165,17 +176,23 @@ export function DecksPageClient({ decks: initialDecks, isGuest = false }: DecksP
               className="pl-9"
             />
           </div>
-          <Select value={filter} onValueChange={setFilter}>
-            <SelectTrigger className="w-full sm:w-48">
-              <SelectValue placeholder="Filter by type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="basic">Basic</SelectItem>
-              <SelectItem value="cloze">Cloze</SelectItem>
-              <SelectItem value="mixed">Mixed</SelectItem>
-            </SelectContent>
-          </Select>
+          {mounted ? (
+            <Select value={filter} onValueChange={setFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SelectValue placeholder="Filter by type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="basic">Basic</SelectItem>
+                <SelectItem value="cloze">Cloze</SelectItem>
+                <SelectItem value="mixed">Mixed</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : (
+            <div className="flex h-10 w-full sm:w-48 items-center rounded-md border border-input bg-background px-3 text-sm text-foreground">
+              {filter === "basic" ? "Basic" : filter === "cloze" ? "Cloze" : filter === "mixed" ? "Mixed" : "All Types"}
+            </div>
+          )}
         </div>
 
         {filtered.length === 0 ? (

@@ -1,10 +1,5 @@
 import { SettingsClient } from "@/components/settings/settings-client";
-import {
-  getCurrentUser,
-  getProfile,
-  getOrCreateAudioUsage,
-  getAudioUsageHistory,
-} from "@/lib/queries/user";
+import { getCurrentUser, getProfile } from "@/lib/queries/user";
 import {
   getClientCompanionConfigsAction,
   getStorageSlotsAction,
@@ -17,23 +12,17 @@ export default async function SettingsPage() {
   const user = await getCurrentUser();
 
   let profile = null;
-  let audioUsage = null;
-  let audioHistory: Awaited<ReturnType<typeof getAudioUsageHistory>> = [];
   let activeStorageSlot: StorageSlotId = "default-supabase";
   let storageSlots: StorageSlotPublicInfo[] = [];
   let companionConfigs: LocalCompanionClientConfig[] = [];
 
   if (user) {
-    const [p, u, h, storageRes, companionRes] = await Promise.all([
+    const [p, storageRes, companionRes] = await Promise.all([
       getProfile(),
-      getOrCreateAudioUsage(user.id),
-      getAudioUsageHistory(user.id),
       getStorageSlotsAction(),
       getClientCompanionConfigsAction(),
     ]);
     profile = p;
-    audioUsage = u;
-    audioHistory = h;
     if (storageRes.data) {
       activeStorageSlot = storageRes.data.activeSlot;
       storageSlots = storageRes.data.slots;
@@ -48,8 +37,6 @@ export default async function SettingsPage() {
         activeStorageSlot={activeStorageSlot}
         storageSlots={storageSlots}
         companionConfigs={companionConfigs}
-        audioUsage={audioUsage ?? null}
-        audioHistory={audioHistory ?? []}
         isGuest={!user}
       />
     </DashboardShell>
