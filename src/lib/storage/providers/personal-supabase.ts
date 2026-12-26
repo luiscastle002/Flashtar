@@ -13,12 +13,29 @@ import {
  * and a Storage bucket (default `flashtar-media`) for media files.
  */
 
+/**
+ * Normalizes a Supabase Project URL down to its root origin (e.g. stripping accidental
+ * `/rest/v1/` or trailing slashes copied from Supabase's Data API page).
+ */
+export function normalizeSupabaseProjectUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+
 function createPersonalSupabaseClient(
   config: PersonalSupabasePublicConfig,
   credentials: PersonalSupabaseCredentials,
   timeoutMs: number = EXTERNAL_DB_TIMEOUT_MS
 ) {
-  return createClient(config.projectUrl.trim().replace(/\/+$/, ""), credentials.anonKey.trim(), {
+  const baseUrl = normalizeSupabaseProjectUrl(config.projectUrl);
+  const key = credentials.anonKey.trim();
+  const isNewOpaqueKey = key.startsWith("sb_");
+
+  return createClient(baseUrl, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -29,6 +46,20 @@ function createPersonalSupabaseClient(
           typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
             ? AbortSignal.timeout(timeoutMs)
             : init?.signal;
+
+        // Supabase's new sb_publishable_ / sb_secret_ keys are opaque (not JWTs).
+        // Older @supabase/supabase-js versions send them in `Authorization: Bearer`,
+        // which PostgREST rejects as an invalid JWT. Strip Authorization and keep `apikey`.
+        if (isNewOpaqueKey && init?.headers) {
+          const headers = new Headers(init.headers);
+          const authVal = headers.get("authorization") || "";
+          if (authVal.includes(key)) {
+            headers.delete("authorization");
+          }
+          headers.set("apikey", key);
+          return fetch(input, { ...init, headers, signal });
+        }
+
         return fetch(input, { ...init, signal });
       },
     },
@@ -86,20 +117,26 @@ export async function testPersonalSupabaseConnection(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const client = createPersonalSupabaseClient(config, credentials, 5000);
-    // Validate DB table reachability
-    const { error: dbError } = await client
+    // Use GET (not HEAD) so PostgREST returns full JSON error details if anything fails
+    const { error: dbError, status } = await client
       .from("study_cards")
-      .select("id", { head: true, count: "exact" })
+      .select("id")
       .limit(1);
 
     if (dbError) {
+      const detail =
+        dbError.message ||
+        dbError.code ||
+        dbError.details ||
+        `HTTP ${status}`;
+      const hint = dbError.hint ? ` (${dbError.hint})` : "";
       return {
         ok: false,
-        error: `Could not query study_cards table: ${dbError.message}`,
+        error: `Could not query study_cards table: ${detail}${hint}`,
       };
     }
 
-    // Validate storage bucket reachability (non-fatal if bucket list is restricted by RLS, but checks endpoint)
+    // Validate storage bucket reachability
     const bucket = (config.bucketName || "flashtar-media").trim();
     const { error: storageError } = await client.storage.from(bucket).list("", { limit: 1 });
     if (storageError) {
